@@ -148,6 +148,7 @@ pub struct ParamAccess {
     /// Reads the current normalized value `[0.0..1.0]` from the plugin's params.
     pub read: Box<dyn Fn() -> f32 + Send + Sync>,
     /// Applies a normalized value through the GUI event context (host automation).
+    #[allow(clippy::type_complexity)]
     pub apply: Box<dyn Fn(&mut EventContext, f32) + Send + Sync>,
 }
 
@@ -330,12 +331,12 @@ impl Model for GregGuiData {
                 }
             }
             GregGuiEvent::AbSlot(ref slot) => {
-                self.toolbar.ab_slots[*slot] = Some(AbSnapshot::capture(&self.param_access));
+                self.toolbar.ab_slots[*slot] = Some(AbSnapshot::capture(self.param_access));
                 self.toolbar.ab_active = *slot;
             }
             GregGuiEvent::AbRecall(ref slot) => {
                 if let Some(snap) = &self.toolbar.ab_slots[*slot] {
-                    snap.restore(cx, &self.param_access);
+                    snap.restore(cx, self.param_access);
                     self.toolbar.ab_active = *slot;
                 }
             }
@@ -370,7 +371,7 @@ impl Model for GregGuiData {
 impl GregGuiData {
     /// Write current parameter state as JSON to the clipboard file.
     pub fn write_clipboard(&self) -> std::io::Result<()> {
-        let snap = AbSnapshot::capture(&self.param_access);
+        let snap = AbSnapshot::capture(self.param_access);
         let json = serde_json::to_string_pretty(&snap).unwrap_or_default();
         if let Some(parent) = param_clipboard_path().parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -382,14 +383,14 @@ impl GregGuiData {
     pub fn read_clipboard(&mut self, cx: &mut EventContext) -> std::io::Result<()> {
         let content = std::fs::read_to_string(param_clipboard_path())?;
         if let Ok(snap) = serde_json::from_str::<AbSnapshot>(&content) {
-            snap.restore(cx, &self.param_access);
+            snap.restore(cx, self.param_access);
         }
         Ok(())
     }
 
     /// Save current state as the user default for this plugin.
     pub fn save_default(&mut self) -> std::io::Result<()> {
-        let snap = AbSnapshot::capture(&self.param_access);
+        let snap = AbSnapshot::capture(self.param_access);
         let json = serde_json::to_string_pretty(&snap).unwrap_or_default();
         let path = default_state_path(&self.toolbar.plugin_id);
         if let Some(parent) = path.parent() {
@@ -400,7 +401,7 @@ impl GregGuiData {
 
     /// Save current state as a named preset file.
     pub fn save_preset(&mut self, name: &str) -> std::io::Result<()> {
-        let snap = AbSnapshot::capture(&self.param_access);
+        let snap = AbSnapshot::capture(self.param_access);
         let dir = presets_dir(&self.toolbar.plugin_id);
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join(format!("{name}.json"));
