@@ -10,8 +10,12 @@
 )]
 
 pub mod gui_tokens;
+pub mod channel_column;
+pub mod preset_browser;
 
 pub use gui_tokens::{GuiTheme, ThemePalette};
+pub use channel_column::channel_column;
+pub use preset_browser::PresetBrowser;
 
 use nih_plug::prelude::*;
 use nih_plug_vizia::vizia::prelude::*;
