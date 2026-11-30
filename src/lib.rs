@@ -9,7 +9,9 @@
     clippy::unnecessary_cast,
 )]
 
-mod gui_tokens;
+pub mod gui_tokens;
+
+pub use gui_tokens::{GuiTheme, ThemePalette};
 
 use nih_plug::prelude::*;
 use nih_plug_vizia::vizia::prelude::*;
@@ -25,24 +27,6 @@ use std::path::PathBuf;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::OnceLock;
 
-/// Hardware knob visual sizing (per `GUI_SPEC.md` v2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum KnobSize {
-    Large,
-    Medium,
-    Small,
-}
-
-impl KnobSize {
-    pub fn diameter_px(self) -> f32 {
-        match self {
-            KnobSize::Large => 64.0,
-            KnobSize::Medium => 48.0,
-            KnobSize::Small => 36.0,
-        }
-    }
-}
-
 /// Standard UI metrics.
 use gui_tokens::colours;
 use gui_tokens::metrics;
@@ -51,9 +35,11 @@ use gui_tokens::metrics;
 pub mod prelude {
     pub use nih_plug_vizia::vizia::prelude::*;
     pub use crate::RotaryKnob;
+    pub use crate::DualKnob;
     pub use crate::ToggleSwitch;
     pub use crate::EnumSwitch;
     pub use crate::DropdownSelect;
+    pub use crate::{KnobSize, KnobStyle, ButtonStyle, SwitchStyle, FaderStyle, MeterStyle, Archetype};
 }
 
 /// Numero massimo di canali simultanei supportati nei meter multicanale SX/DX.
@@ -418,10 +404,108 @@ impl GregGuiData {
     }
 }
 
+/// Hardware rotary knob size variants per `GUI_SPEC.md` v3.1 §4.5-4.6.
+/// Large (64px): Input, Output, Mix, Threshold, Ratio, etc.
+/// Medium (48px): EQ freq/Q/gain, filters, drive.
+/// Small (32px): Output trim, secondary parameters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KnobSize {
+    Large,
+    Medium,
+    Small,
+}
+
+impl KnobSize {
+    pub fn diameter_px(self) -> f32 {
+        match self {
+            KnobSize::Large => 64.0,
+            KnobSize::Medium => 48.0,
+            KnobSize::Small => 36.0,
+        }
+    }
+
+    pub fn track_angle(self) -> (f32, f32) {
+        // Returns (start_angle, end_angle) in degrees
+        match self {
+            KnobSize::Large | KnobSize::Medium => (-135.0, 135.0), // 270° track
+            KnobSize::Small => (-100.0, 100.0),                   // 200° track
+        }
+    }
+}
+
+/// Stile visivo vettoriale (`femtovg`) per le manopole (GUI_SPEC.md §6.2).
+/// Default: `FlutedConsole`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KnobStyle {
+    /// Puntatore sagomato vintage per selettori a scatti (`Ratio`, `IPS`, `Mode`).
+    ClassicChickenHead,
+    /// Ghiera zigrinata console anni '70 con 11 tacche radiali e tacca ore 12 ambra (default).
+    #[default]
+    FlutedConsole,
+    /// Corpo largo con gonnellino graduato numerico per `Input`/`Output`/`Threshold`.
+    BakeliteSkirted,
+    /// Corpo satinato scuro + arco luminoso 270° ad alto contrasto + anello focus su hover.
+    ModernRingArc,
+    }
+
+/// Stile per bottoni e controlli dedicati (GUI_SPEC.md §6.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonStyle {
+    /// Pillola arrotondata h:26px per Save/Load/Reset/Learn.
+    MomentaryPill,
+    /// Pulsante console 34x26px con bordo luminoso e alone LED per Mute/Solo/Bypass/Ratio Bank.
+    LatchingIlluminated,
+    /// Barra compatta multi-scelta 1x|2x|4x|8x / 4:1|8:1|12:1|20:1.
+    SegmentedGroup,
+    /// Pulsante + ADV / - ADV con freccia rotante per espandere/contrarre il cassetto avanzato.
+    AdvExpanderButton,
+}
+
+/// Stile per switch/levette (GUI_SPEC.md §6.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchStyle {
+    /// Levetta metallica verticale con LED di stato (Mute, Solo, Bypass).
+    MetalToggleBat,
+    /// Interruttore a slitta 44x22px fluido con LED.
+    SlideRocker,
+}
+
+/// Stile per fader verticali/orizzontali (GUI_SPEC.md §6.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FaderStyle {
+    /// ConsoleChannelFader: corsa verticale 180..200px, scala dB +12..-∞, detent 0 dB, cap sagomato.
+    ConsoleChannelFader,
+    /// Mini slider orizzontale 80..120px per Mix %, Wow/Flutter, Stereo Width.
+    MiniHorizontalSlider,
+}
+
+/// Stile per meter e display interattivi (GUI_SPEC.md §6.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeterStyle {
+    /// Quadrante illuminato scala -20..+3 VU, zona rossa oltre 0 VU, ago balistico ambra.
+    AnalogVuMeter,
+    /// LED segmentato Verde/Giallo/Rosso + Peak-Hold 1.5s.
+    LedPeakMeter,
+    /// Barra/ago Gain Reduction 0..-24 dB + valore numerico.
+    GainReductionMeter,
+}
+
+/// Archetipi di layout strutturale per plugin (GUI_SPEC.md §7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Archetype {
+    RackCompressor,
+    ChannelStripVertical,
+    ConsoleMixer,
+    ParametricEqRack,
+    PassiveTubeEq,
+    TapeMachine,
+    SpatialAndUtility,
+}
+
 /// Hardware rotary knob for continuous (`FloatParam`) parameters.
-/// Layout verticale compatto (`width: 80px`, `height: 88px`): Etichetta Nome Parametro (10px),
-/// Manopola Rotativa (48x48px con ghiera, disco metallico, arco ambra da -135° a +135°,
-/// tacca bianca) e Valore formattato (10px).
+/// Layout verticale compatto: Etichetta Nome Parametro (10px),
+/// Manopola Rotativa con diametro variabile, arco ambra e tacca ore 12,
+/// valore formattato (10px). Supporta KnobSize Large/Medium/Small.
 #[derive(Lens)]
 pub struct RotaryKnob {
     param_base: ParamWidgetBase,
@@ -429,10 +513,17 @@ pub struct RotaryKnob {
     drag_start_y: f32,
     drag_start_norm: f32,
     last_norm: f32,
+    size: KnobSize,
+    style: KnobStyle,
 }
 
 impl RotaryKnob {
-    pub fn new<L, Params, P, FMap>(cx: &mut Context, params: L, params_to_param: FMap) -> Handle<'_, RotaryKnob>
+    pub fn new<L, Params, P, FMap>(
+        cx: &mut Context,
+        params: L,
+        params_to_param: FMap,
+        size: KnobSize,
+    ) -> Handle<'_, RotaryKnob>
     where
         L: Lens<Target = Params> + Clone,
         Params: 'static,
@@ -445,6 +536,8 @@ impl RotaryKnob {
             drag_start_y: 0.0,
             drag_start_norm: 0.0,
             last_norm: 0.0,
+            size,
+            style: KnobStyle::default(),
         }
         .build(
             cx,
@@ -479,8 +572,8 @@ impl RotaryKnob {
                 .width(Stretch(1.0));
             }),
         )
-        .width(Pixels(metrics::KNOB_W))
-        .height(Pixels(metrics::KNOB_H))
+        .width(Pixels(size.diameter_px() + 16.0)) // Add padding for label/value
+        .height(Pixels(size.diameter_px() + 36.0)) // Label + knob + value
     }
 }
 
@@ -539,6 +632,12 @@ impl View for RotaryKnob {
                     self.param_base.set_normalized_value(cx, next);
                 }
             }
+            WindowEvent::MouseDoubleClick(MouseButton::Left) => {
+                // Double-click resets to default normalized value.
+                self.param_base.begin_set_parameter(cx);
+                self.param_base.set_normalized_value(cx, self.param_base.default_normalized_value());
+                self.param_base.end_set_parameter(cx);
+            }
             _ => {}
         });
     }
@@ -549,12 +648,17 @@ impl View for RotaryKnob {
             return;
         }
 
-        let center_x = bounds.x + bounds.w / 2.0;
-        let center_y = bounds.y + bounds.h / 2.0;
-        let knob_radius = metrics::KNOB_RADIUS; // 48px diameter
+        // Calculate drawing area - center the knob in the widget bounds
+        let knob_diameter = self.size.diameter_px();
+        let knob_radius = knob_diameter / 2.0;
         let arc_radius = knob_radius * 0.85;
-        let start_angle = -135.0_f32.to_radians();
-        let end_angle = 135.0_f32.to_radians();
+        let (start_angle_deg, end_angle_deg) = self.size.track_angle();
+        let start_angle = start_angle_deg.to_radians();
+        let end_angle = end_angle_deg.to_radians();
+
+        let center_x = bounds.x + bounds.w / 2.0;
+        // Position knob in the middle area (between label and value)
+        let center_y = bounds.y + bounds.h / 2.0;
 
         let normalized = self.param_base.unmodulated_normalized_value();
         let angle = start_angle + (end_angle - start_angle) * (normalized + 1.0) / 2.0;
@@ -583,7 +687,25 @@ impl View for RotaryKnob {
             &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()),
         );
 
-        // White indicator tick
+        // Amber indicator tick at 12 o'clock (neutral position)
+        let tick_start = knob_radius * 0.15;
+        let tick_end = knob_radius * 0.6;
+        let tick_angle = 0.0_f32.to_radians(); // 12 o'clock
+        let mut path = Path::new();
+        path.move_to(
+            center_x + tick_start * tick_angle.cos(),
+            center_y + tick_start * tick_angle.sin(),
+        );
+        path.line_to(
+            center_x + tick_end * tick_angle.cos(),
+            center_y + tick_end * tick_angle.sin(),
+        );
+        canvas.stroke_path(
+            &path,
+            &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()),
+        );
+
+        // Current value indicator tick
         let indicator_len = arc_radius * 0.6;
         let ix = center_x + indicator_len * angle.cos();
         let iy = center_y + indicator_len * angle.sin();
@@ -594,6 +716,93 @@ impl View for RotaryKnob {
             &path,
             &Paint::color(Color::rgb(colours::TEXT[0], colours::TEXT[1], colours::TEXT[2]).into()),
         );
+    }
+}
+
+/// Dual concentric knob widget: outer ring controls `primary_param`, inner disk controls
+/// `secondary_param`. Hit-testing seleziona quale parametro viene modificato in base
+/// alla distanza dal centro:
+///   - disco interno (distanza <= small_radius)  → secondary_param
+///   - anello esterno (small_radius < distanza <= large_radius) → primary_param
+///   - oltre l'anello esterno → nulla (passthrough).
+///
+/// Interazioni:
+///   - Click + drag verticale su un anello: modifica quel parametro (Shift = fine tuning 0.1x).
+///   - Scroll + Shift: modifica secondary_param con passo fine.
+///   - Doppio-click su disco interno: reset secondary_param; su anello esterno: reset primary_param.
+///
+/// Colori: primario ambra (#E5A93B), secondario blu-acciaio (#5B7FA6).
+#[derive(Lens)]
+pub struct DualKnob {
+    primary_param: ParamWidgetBase,
+    secondary_param: ParamWidgetBase,
+    drag_active: bool,
+    drag_active_secondary: bool,
+    drag_start_y: f32,
+    drag_start_y_secondary: f32,
+    drag_start_norm: f32,
+    last_norm: f32,
+    last_norm_secondary: f32,
+    size: KnobSize,
+}
+
+impl DualKnob {
+    pub fn new<L, Params, P, FMapPrimary, FMapSecondary>(
+        cx: &mut Context,
+        params: L,
+        primary_to_param: FMapPrimary,
+        secondary_to_param: FMapSecondary,
+        size: KnobSize,
+    ) -> Handle<'_, DualKnob>
+    where
+        L: Lens<Target = Params> + Clone,
+        Params: 'static,
+        P: Param + 'static,
+        FMapPrimary: Fn(&Params) -> &P + Copy + 'static,
+        FMapSecondary: Fn(&Params) -> &P + Copy + 'static,
+    {
+        let params_clone = params.clone();
+        Self {
+            primary_param: ParamWidgetBase::new(cx, params_clone, primary_to_param),
+            secondary_param: ParamWidgetBase::new(cx, params, secondary_to_param),
+            drag_active: false,
+            drag_active_secondary: false,
+            drag_start_y: 0.0,
+            drag_start_y_secondary: 0.0,
+            drag_start_norm: 0.0,
+            last_norm: 0.0,
+            last_norm_secondary: 0.0,
+            size,
+        }
+        .build(
+            cx,
+            ParamWidgetBase::build_view(params, primary_to_param, move |cx, param_data| {
+                let display_value_lens = param_data.make_lens(|param| {
+                    param.normalized_value_to_string(param.unmodulated_normalized_value(), true)
+                });
+                VStack::new(cx, |cx| {
+                    Label::new(cx, param_data.param().name())
+                        .height(Pixels(18.0))
+                        .width(Stretch(1.0))
+                        .font_size(10.0)
+                        .color(Color::rgb(210, 215, 225))
+                        .hoverable(false);
+                    Label::new(cx, "")
+                        .height(Stretch(1.0))
+                        .hoverable(false);
+                    Label::new(cx, display_value_lens)
+                        .height(Pixels(18.0))
+                        .width(Stretch(1.0))
+                        .font_size(10.0)
+                        .color(Color::rgb(230, 185, 50))
+                        .hoverable(false);
+                })
+                .height(Stretch(1.0))
+                .width(Stretch(1.0));
+            }),
+        )
+        .width(Pixels(size.diameter_px() + 16.0))
+        .height(Pixels(size.diameter_px() + 36.0))
     }
 }
 
@@ -1598,3 +1807,180 @@ pub fn build_custom_layout<F>(
         }
     }
 }
+
+impl View for DualKnob {
+    fn element(&self) -> Option<&'static str> { Some("dual-knob") }
+
+    fn event(&mut self, cx: &mut EventContext, event: &mut Event) {
+        event.map(|we, _m| match we {
+            WindowEvent::MouseDown(MouseButton::Left) => {
+                let bounds = cx.bounds();
+                let cx0 = bounds.x + bounds.w / 2.0;
+                let cy0 = bounds.y + bounds.h / 2.0;
+                let mouse = cx.mouse();
+                let ux = mouse.cursorx;
+                let uy = mouse.cursory;
+                    let dist = ((ux - cx0).powi(2) + (uy - cy0).powi(2)).sqrt();
+                    let small_r = bounds.w.max(bounds.h) * 0.18;
+                    let big_r = bounds.w.max(bounds.h) * 0.85;
+                    if dist <= small_r {
+                        self.drag_active_secondary = true;
+                        self.drag_start_y_secondary = uy;
+                        self.last_norm_secondary = self.secondary_param.unmodulated_normalized_value();
+                        self.secondary_param.begin_set_parameter(cx);
+                        cx.capture();
+                        cx.set_active(true);
+                    } else if dist <= big_r {
+                        self.drag_active = true;
+                        self.drag_start_y = uy;
+                        self.last_norm = self.primary_param.unmodulated_normalized_value();
+                        self.drag_start_norm = self.last_norm;
+                        self.primary_param.begin_set_parameter(cx);
+                        cx.capture();
+                        cx.set_active(true);
+                    }
+            }
+            WindowEvent::MouseUp(MouseButton::Left) => {
+                if self.drag_active {
+                    self.drag_active = false;
+                    self.primary_param.end_set_parameter(cx);
+                    cx.release();
+                    cx.set_active(false);
+                }
+                if self.drag_active_secondary {
+                    self.drag_active_secondary = false;
+                    self.secondary_param.end_set_parameter(cx);
+                    cx.release();
+                    cx.set_active(false);
+                }
+            }
+            WindowEvent::MouseMove(_x, y) => {
+                if self.drag_active {
+                    let sc = cx.modifiers().shift();
+                    let delta = (*y - self.drag_start_y) * if sc { 0.1 } else { 1.0 } / 200.0;
+                    let norm = (self.drag_start_norm + delta).clamp(0.0, 1.0);
+                    if (norm - self.last_norm).abs() > 0.002 {
+                        self.primary_param.set_normalized_value(cx, norm);
+                        cx.needs_redraw();
+                    }
+                    self.last_norm = norm;
+                }
+                if self.drag_active_secondary {
+                    let sc = cx.modifiers().shift();
+                    let cur = self.secondary_param.unmodulated_normalized_value();
+                    let next = if *y > self.drag_start_y_secondary {
+                        self.secondary_param.next_normalized_step(cur, sc)
+                    } else {
+                        self.secondary_param.previous_normalized_step(cur, sc)
+                    };
+                    if next.is_finite() {
+                        self.secondary_param.set_normalized_value(cx, next);
+                    }
+                }
+            }
+            WindowEvent::MouseScroll(_x, scroll_y) => {
+                let sc = cx.modifiers().shift();
+                let cur = self.primary_param.unmodulated_normalized_value();
+                let next = if *scroll_y > 0.0 {
+                    self.primary_param.next_normalized_step(cur, sc)
+                } else {
+                    self.primary_param.previous_normalized_step(cur, sc)
+                };
+                if next.is_finite() {
+                    self.primary_param.set_normalized_value(cx, next);
+                }
+                if sc {
+                    let cur2 = self.secondary_param.unmodulated_normalized_value();
+                    let next2 = if *scroll_y > 0.0 {
+                        self.secondary_param.next_normalized_step(cur2, sc)
+                    } else {
+                        self.secondary_param.previous_normalized_step(cur2, sc)
+                    };
+                    if next2.is_finite() {
+                        self.secondary_param.set_normalized_value(cx, next2);
+                    }
+                }
+            }
+            WindowEvent::MouseDoubleClick(MouseButton::Left) => {
+                let bounds = cx.bounds();
+                let cx0 = bounds.x + bounds.w / 2.0;
+                let cy0 = bounds.y + bounds.h / 2.0;
+                let mouse = cx.mouse();
+                let ux = mouse.cursorx;
+                let uy = mouse.cursory;
+                    let dist = ((ux - cx0).powi(2) + (uy - cy0).powi(2)).sqrt();
+                    let small_r = bounds.w.max(bounds.h) * 0.18;
+                    let big_r = bounds.w.max(bounds.h) * 0.85;
+                    if dist <= small_r {
+                        self.secondary_param.begin_set_parameter(cx);
+                        self.secondary_param.set_normalized_value(cx, self.secondary_param.default_normalized_value());
+                        self.secondary_param.end_set_parameter(cx);
+                    } else if dist <= big_r {
+                        self.primary_param.begin_set_parameter(cx);
+                        self.primary_param.set_normalized_value(cx, self.primary_param.default_normalized_value());
+                        self.primary_param.end_set_parameter(cx);
+                    }
+            }
+            _ => {}
+        });
+    }
+
+
+    fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
+        let bounds = cx.bounds();
+        if bounds.w == 0.0 || bounds.h == 0.0 {
+            return;
+        }
+        let knob_diameter = self.size.diameter_px();
+        let knob_radius = knob_diameter / 2.0;
+        let arc_radius = knob_radius * 0.85;
+        let (start_angle_deg, end_angle_deg) = self.size.track_angle();
+        let start_angle = start_angle_deg.to_radians();
+        let end_angle = end_angle_deg.to_radians();
+        let center_x = bounds.x + bounds.w / 2.0;
+        let center_y = bounds.y + bounds.h / 2.0;
+        let normalized_primary = self.primary_param.unmodulated_normalized_value();
+        let normalized_secondary = self.secondary_param.unmodulated_normalized_value();
+        let primary_angle = start_angle + (end_angle - start_angle) * (normalized_primary + 1.0) / 2.0;
+        let secondary_angle = start_angle + (end_angle - start_angle) * (normalized_secondary + 1.0) / 2.0;
+        let mut path = Path::new();
+        path.rect(bounds.x, bounds.y, bounds.w as f32, bounds.h as f32);
+        canvas.fill_path(&path, &Paint::color(Color::rgb(colours::SURFACE[0], colours::SURFACE[1], colours::SURFACE[2]).into()));
+        let mut path = Path::new();
+        path.arc(center_x, center_y, knob_radius, start_angle, end_angle, Solidity::Solid);
+        canvas.stroke_path(&path, &Paint::color(Color::rgb(colours::BORDER[0], colours::BORDER[1], colours::BORDER[2]).into()));
+        let mut path = Path::new();
+        path.arc(center_x, center_y, arc_radius, start_angle, primary_angle, Solidity::Solid);
+        canvas.stroke_path(&path, &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()));
+        let inner_radius = arc_radius * 0.5;
+        let mut path = Path::new();
+        path.arc(center_x, center_y, inner_radius, 0.0, std::f32::consts::PI * 2.0, Solidity::Solid);
+        canvas.fill_path(&path, &Paint::color(Color::rgb(colours::SECONDARY[0], colours::SECONDARY[1], colours::SECONDARY[2]).into()));
+        let mut path = Path::new();
+        path.arc(center_x, center_y, inner_radius, 0.0, secondary_angle, Solidity::Solid);
+        canvas.stroke_path(&path, &Paint::color(Color::rgb(91, 127, 166).into()));
+        let tick_start = inner_radius * 0.15;
+        let tick_end = inner_radius * 0.6;
+        let tick_angle = 0.0_f32.to_radians();
+        let mut path = Path::new();
+        path.move_to(center_x + tick_start * tick_angle.cos(), center_y + tick_start * tick_angle.sin());
+        path.line_to(center_x + tick_end * tick_angle.cos(), center_y + tick_end * tick_angle.sin());
+        canvas.stroke_path(&path, &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()));
+        let mut path = Path::new();
+        path.move_to(center_x + tick_start * tick_angle.cos(), center_y + tick_start * tick_angle.sin());
+        path.line_to(center_x + tick_end * tick_angle.cos(), center_y + tick_end * tick_angle.sin());
+        canvas.stroke_path(&path, &Paint::color(Color::rgb(91, 127, 166).into()));
+        let indicator_len = arc_radius * 0.6;
+        let ix = center_x + indicator_len * primary_angle.cos();
+        let iy = center_y + indicator_len * primary_angle.sin();
+        let mut path = Path::new();
+        path.move_to(center_x, center_y);
+        path.line_to(ix, iy);
+        canvas.stroke_path(&path, &Paint::color(Color::rgb(colours::TEXT[0], colours::TEXT[1], colours::TEXT[2]).into()));
+        let mut path = Path::new();
+        path.move_to(center_x, center_y);
+        path.line_to(center_x + indicator_len * secondary_angle.cos(), center_y + indicator_len * secondary_angle.sin());
+        canvas.stroke_path(&path, &Paint::color(Color::rgb(91, 127, 166).into()));
+    }
+}
+
