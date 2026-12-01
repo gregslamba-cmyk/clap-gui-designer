@@ -672,7 +672,13 @@ impl View for RotaryKnob {
         let center_y = bounds.y + bounds.h / 2.0;
 
         let normalized = self.param_base.unmodulated_normalized_value();
-        let angle = start_angle + (end_angle - start_angle) * (normalized + 1.0) / 2.0;
+        let normalized = if normalized.is_nan() || normalized.is_infinite() || !normalized.is_finite() {
+            0.0
+        } else {
+            normalized.clamp(0.0, 1.0)
+        };
+        // Interpola direttamente da start_angle a end_angle su [0.0..1.0] (nessun offset ±135°).
+        let angle = start_angle + (end_angle - start_angle) * normalized;
 
         // Background fill (dark)
         let mut path = Path::new();
@@ -2028,8 +2034,18 @@ impl View for DualKnob {
         let center_y = bounds.y + bounds.h / 2.0;
         let normalized_primary = self.primary_param.unmodulated_normalized_value();
         let normalized_secondary = self.secondary_param.unmodulated_normalized_value();
-        let primary_angle = start_angle + (end_angle - start_angle) * (normalized_primary + 1.0) / 2.0;
-        let secondary_angle = start_angle + (end_angle - start_angle) * (normalized_secondary + 1.0) / 2.0;
+        let normalized_primary = if normalized_primary.is_nan() || normalized_primary.is_infinite() || !normalized_primary.is_finite() {
+            0.0
+        } else {
+            normalized_primary.clamp(0.0, 1.0)
+        };
+        let normalized_secondary = if normalized_secondary.is_nan() || normalized_secondary.is_infinite() || !normalized_secondary.is_finite() {
+            0.0
+        } else {
+            normalized_secondary.clamp(0.0, 1.0)
+        };
+        let primary_angle = start_angle + (end_angle - start_angle) * normalized_primary;
+        let secondary_angle = start_angle + (end_angle - start_angle) * normalized_secondary;
         let mut path = Path::new();
         path.rect(bounds.x, bounds.y, bounds.w as f32, bounds.h as f32);
         canvas.fill_path(&path, &Paint::color(Color::rgb(colours::SURFACE[0], colours::SURFACE[1], colours::SURFACE[2]).into()));
@@ -2158,6 +2174,62 @@ mod tests {
         let default_value = 0.0_f32;
         assert!(default_value.is_finite());
         assert_eq!(default_value, 0.0);
+    }
+
+    /// Pure angle-mapping logic used by `RotaryKnob::draw()` and `DualKnob::draw()`:
+    /// angle = start_angle + (end_angle - start_angle) * normalized,
+    /// sanitized against NaN/Inf.
+    fn knob_angle_for_normalized(start_angle_deg: f32, end_angle_deg: f32, normalized: f32) -> f32 {
+        let normalized = if normalized.is_nan() || normalized.is_infinite() || !normalized.is_finite() {
+            0.0
+        } else {
+            normalized.clamp(0.0, 1.0)
+        };
+        let start = start_angle_deg.to_radians();
+        let end = end_angle_deg.to_radians();
+        start + (end - start) * normalized
+    }
+
+    #[test]
+    fn rotary_knob_angle_0_0_is_start_angle() {
+        // Normalized 0.0 -> min (start_angle)
+        let a = knob_angle_for_normalized(-135.0, 135.0, 0.0);
+        assert!((a - (-135.0_f32.to_radians())).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rotary_knob_angle_0_5_is_center_12_oclock() {
+        // Normalized 0.5 -> center / 12 o'clock (0° for symmetric -135°..135° track)
+        let a = knob_angle_for_normalized(-135.0, 135.0, 0.5);
+        assert!((a - 0.0_f32.to_radians()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rotary_knob_angle_1_0_is_end_angle() {
+        // Normalized 1.0 -> max (end_angle)
+        let a = knob_angle_for_normalized(-135.0, 135.0, 1.0);
+        assert!((a - 135.0_f32.to_radians()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rotary_knob_angle_sanitizes_nan_and_inf() {
+        // NaN / Inf / -Inf fall back to 0.0 -> start_angle
+        let a_nan = knob_angle_for_normalized(-135.0, 135.0, f32::NAN);
+        assert!((a_nan - (-135.0_f32.to_radians())).abs() < 1e-6);
+        let a_inf = knob_angle_for_normalized(-135.0, 135.0, f32::INFINITY);
+        assert!((a_inf - (-135.0_f32.to_radians())).abs() < 1e-6);
+        let a_neginf = knob_angle_for_normalized(-135.0, 135.0, f32::NEG_INFINITY);
+        assert!((a_neginf - (-135.0_f32.to_radians())).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rotary_knob_angle_small_track_bounds() {
+        // Small track: -100° .. 100° -> normalized 0.5 is center (0°)
+        let a = knob_angle_for_normalized(-100.0, 100.0, 0.5);
+        assert!((a - 0.0_f32.to_radians()).abs() < 1e-6);
+        // Normalized 1.0 -> end_angle
+        let a = knob_angle_for_normalized(-100.0, 100.0, 1.0);
+        assert!((a - 100.0_f32.to_radians()).abs() < 1e-6);
     }
 }
 
