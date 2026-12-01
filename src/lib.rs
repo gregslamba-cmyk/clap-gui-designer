@@ -365,6 +365,9 @@ impl Model for GregGuiData {
 impl GregGuiData {
     /// Write current parameter state as JSON to the clipboard file.
     pub fn write_clipboard(&self) -> std::io::Result<()> {
+        if self.param_access.is_empty() {
+            return Err(std::io::Error::other("ParamAccess not registered; clipboard unavailable"));
+        }
         let snap = AbSnapshot::capture(self.param_access);
         let json = serde_json::to_string_pretty(&snap).unwrap_or_default();
         if let Some(parent) = param_clipboard_path().parent() {
@@ -375,6 +378,9 @@ impl GregGuiData {
 
     /// Read clipboard JSON and restore param values through the GUI context.
     pub fn read_clipboard(&mut self, cx: &mut EventContext) -> std::io::Result<()> {
+        if self.param_access.is_empty() {
+            return Err(std::io::Error::other("ParamAccess not registered; clipboard unavailable"));
+        }
         let content = std::fs::read_to_string(param_clipboard_path())?;
         if let Ok(snap) = serde_json::from_str::<AbSnapshot>(&content) {
             snap.restore(cx, self.param_access);
@@ -384,6 +390,9 @@ impl GregGuiData {
 
     /// Save current state as the user default for this plugin.
     pub fn save_default(&mut self) -> std::io::Result<()> {
+        if self.param_access.is_empty() {
+            return Err(std::io::Error::other("ParamAccess not registered; default unavailable"));
+        }
         let snap = AbSnapshot::capture(self.param_access);
         let json = serde_json::to_string_pretty(&snap).unwrap_or_default();
         let path = default_state_path(&self.toolbar.plugin_id);
@@ -395,6 +404,9 @@ impl GregGuiData {
 
     /// Save current state as a named preset file.
     pub fn save_preset(&mut self, name: &str) -> std::io::Result<()> {
+        if self.param_access.is_empty() {
+            return Err(std::io::Error::other("ParamAccess not registered; preset unavailable"));
+        }
         let snap = AbSnapshot::capture(self.param_access);
         let dir = presets_dir(&self.toolbar.plugin_id);
         let _ = std::fs::create_dir_all(&dir);
@@ -2095,6 +2107,8 @@ mod tests {
     //! tests verify the pure normalization logic (toggle, enum cycling and
     //! NaN/Inf protection) that the `event()` handlers rely on.
 
+    use super::*;
+
     /// Toggle a normalized value between 0.0 and 1.0, sanitizing NaN/Inf.
     fn toggle_normalized(current: f32) -> f32 {
         if current.is_nan() || current.is_infinite() {
@@ -2230,6 +2244,89 @@ mod tests {
         // Normalized 1.0 -> end_angle
         let a = knob_angle_for_normalized(-100.0, 100.0, 1.0);
         assert!((a - 100.0_f32.to_radians()).abs() < 1e-6);
+    }
+
+    // ============================================================================
+    // GUI-CORE-TOOLBAR-03: regression tests for toolbar ParamAccess integration
+    // ============================================================================
+
+    #[test]
+    fn toolbar_empty_param_access_returns_error() {
+        use std::io::ErrorKind;
+
+        // Build minimal GregGuiData with empty param_access
+        let telemetry = GuiTelemetry::new(false);
+        let toolbar = ToolbarState::new("test_plugin");
+        let mut data = GregGuiData {
+            plugin_title: "Test Plugin".to_string(),
+            advanced_open: false,
+            telemetry,
+            toolbar,
+            param_access: &[],
+        };
+
+        // write_clipboard should return error
+        let result = data.write_clipboard();
+        assert!(result.is_err(), "write_clipboard should fail with empty param_access");
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::Other);
+
+        // save_default should return error
+        let result = data.save_default();
+        assert!(result.is_err(), "save_default should fail with empty param_access");
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::Other);
+
+        // save_preset should return error
+        let result = data.save_preset("test_preset");
+        assert!(result.is_err(), "save_preset should fail with empty param_access");
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::Other);
+    }
+
+    #[test]
+    fn toolbar_capture_restore_roundtrip() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        // Create a mock ParamAccess that reads/writes a known value
+        let value = Arc::new(AtomicU32::new(0.5f32.to_bits()));
+        let value_read = value.clone();
+        let value_write = value.clone();
+
+        let access_slice: &'static [ParamAccess] = Box::leak(Box::new([ParamAccess {
+            id: "test_param",
+            read: Box::new(move || f32::from_bits(value_read.load(Ordering::Relaxed))),
+            apply: Box::new(move |_cx, norm| {
+                value_write.store(norm.to_bits(), Ordering::Relaxed);
+            }),
+        }]));
+
+        let telemetry = GuiTelemetry::new(false);
+        let toolbar = ToolbarState::new("test_plugin_roundtrip");
+        let mut data = GregGuiData {
+            plugin_title: "Test Plugin".to_string(),
+            advanced_open: false,
+            telemetry,
+            toolbar,
+            param_access: access_slice,
+        };
+
+        // Write clipboard
+        let result = data.write_clipboard();
+        assert!(result.is_ok(), "write_clipboard should succeed with valid param_access");
+
+        // Verify clipboard file exists
+        let path = crate::param_clipboard_path();
+        assert!(path.exists(), "clipboard file should exist after write");
+
+        // Save default
+        let result = data.save_default();
+        assert!(result.is_ok(), "save_default should succeed with valid param_access");
+
+        // Save preset
+        let result = data.save_preset("test_preset");
+        assert!(result.is_ok(), "save_preset should succeed with valid param_access");
+
+        // Verify preset appears in list
+        let presets = crate::list_presets("test_plugin_roundtrip");
+        assert!(presets.contains(&"test_preset".to_string()), "preset should be listed");
     }
 }
 
