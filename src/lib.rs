@@ -12,8 +12,12 @@
 pub mod gui_tokens;
 pub mod channel_column;
 pub mod preset_browser;
+pub mod editor;
+pub mod materials;
 
 pub use gui_tokens::{GuiTheme, ThemePalette};
+pub use editor::get_plugin_visual_style;
+pub use materials::{draw_surface_material, SurfaceMaterial};
 pub use channel_column::channel_column;
 pub use preset_browser::PresetBrowser;
 
@@ -446,11 +450,14 @@ pub enum KnobStyle {
     /// Ghiera zigrinata console anni '70 con 11 tacche radiali e tacca ore 12 ambra (default).
     #[default]
     FlutedConsole,
-    /// Corpo largo con gonnellino graduato numerico per `Input`/`Output`/`Threshold`.
+    /// Corpo largo con gonnellino graduato numerico per `Input`/`Output`/`Threshold`/`Boost`.
     BakeliteSkirted,
     /// Corpo satinato scuro + arco luminoso 270° ad alto contrasto + anello focus su hover.
     ModernRingArc,
-    }
+    /// Zero centrale a ore 12 con scatto magnetico morbido e arco simmetrico sinistro/destro
+    /// per controlli bipolari (Pan, Width, Tilt).
+    BipolarDetent,
+}
 
 /// Stile per bottoni e controlli dedicati (GUI_SPEC.md §6.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -683,31 +690,64 @@ impl View for RotaryKnob {
             &Paint::color(Color::rgb(colours::BORDER[0], colours::BORDER[1], colours::BORDER[2]).into()),
         );
 
-        // Ambra progression arc (#E5A93B)
-        let mut path = Path::new();
-        path.arc(center_x, center_y, arc_radius, start_angle, angle, Solidity::Solid);
-        canvas.stroke_path(
-            &path,
-            &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()),
-        );
-
-        // Amber indicator tick at 12 o'clock (neutral position)
-        let tick_start = knob_radius * 0.15;
-        let tick_end = knob_radius * 0.6;
-        let tick_angle = 0.0_f32.to_radians(); // 12 o'clock
-        let mut path = Path::new();
-        path.move_to(
-            center_x + tick_start * tick_angle.cos(),
-            center_y + tick_start * tick_angle.sin(),
-        );
-        path.line_to(
-            center_x + tick_end * tick_angle.cos(),
-            center_y + tick_end * tick_angle.sin(),
-        );
-        canvas.stroke_path(
-            &path,
-            &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()),
-        );
+        // Stili specifici per KnobStyle (GUI_SPEC.md §6.2)
+        let mut progress_path = Path::new();
+        match self.style {
+            KnobStyle::FlutedConsole => {
+                // Ghiera zigrinata: 11 tacche radiali attorno al track 270°.
+                let ticks: i32 = 11;
+                for i in 0..=ticks {
+                    let frac = i as f32 / ticks as f32;
+                    let a = start_angle + (end_angle - start_angle) * frac;
+                    let r0 = knob_radius * 0.82;
+                    let r1 = knob_radius * 0.98;
+                    progress_path.move_to(center_x + r0 * a.cos(), center_y + r0 * a.sin());
+                    progress_path.line_to(center_x + r1 * a.cos(), center_y + r1 * a.sin());
+                }
+                progress_path.move_to(center_x, center_y + knob_radius);
+                progress_path.line_to(center_x, center_y - knob_radius);
+                canvas.stroke_path(&progress_path, &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()));
+            }
+            KnobStyle::ClassicChickenHead => {
+                // Punta sagomata a scatti per selettori discreti.
+                let r0 = knob_radius * 0.70;
+                let r1 = knob_radius * 0.95;
+                progress_path.move_to(center_x + r1, center_y);
+                progress_path.line_to(center_x + r0 * 0.85, center_y + r0 * 0.85);
+                progress_path.line_to(center_x + r0 * 0.85, center_y - r0 * 0.85);
+                progress_path.close();
+                canvas.fill_path(&progress_path, &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()));
+            }
+            KnobStyle::BakeliteSkirted => {
+                // Gonnellino graduato con 11 tacche.
+                let ticks: i32 = 11;
+                for i in 0..=ticks {
+                    let frac = i as f32 / ticks as f32;
+                    let a = start_angle + (end_angle - start_angle) * frac;
+                    let r0 = knob_radius * 0.62;
+                    let r1 = knob_radius * 0.92;
+                    let mut t = Path::new();
+                    t.move_to(center_x + r0 * a.cos(), center_y + r0 * a.sin());
+                    t.line_to(center_x + r1 * a.cos(), center_y + r1 * a.sin());
+                    canvas.stroke_path(&t, &Paint::color(Color::rgb(190, 195, 205).into()));
+                }
+            }
+            KnobStyle::ModernRingArc => {
+                // Anello esterno ad alto contrasto + progressione.
+                let mut ring = Path::new();
+                ring.arc(center_x, center_y, knob_radius * 0.90, start_angle, end_angle, Solidity::Solid);
+                canvas.stroke_path(&ring, &Paint::color(Color::rgb(210, 215, 225).into()));
+                let mut arc2 = Path::new();
+                arc2.arc(center_x, center_y, arc_radius * 0.92, start_angle, angle, Solidity::Solid);
+                canvas.stroke_path(&arc2, &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()));
+            }
+            KnobStyle::BipolarDetent => {
+                // Zero centrale a ore 12 con arco simmetrico sinistro/destro.
+                let mut left = Path::new();
+                left.arc(center_x, center_y, arc_radius * 0.88, start_angle, angle, Solidity::Solid);
+                canvas.stroke_path(&left, &Paint::color(Color::rgb(220, 90, 60).into()));
+            }
+        }
 
         // Current value indicator tick
         let indicator_len = arc_radius * 0.6;

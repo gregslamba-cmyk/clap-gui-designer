@@ -25,11 +25,19 @@ impl KnobSize {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum KnobStyle {
+    /// Puntatore sagomato vintage per selettori a scatti (`Ratio`, `IPS`, `Mode`).
     ClassicChickenHead,
+    /// Ghiera zigrinata console anni '70 con 11 tacche radiali attorno all'arco `270°`
+    /// e tacca ore 12 ambra (default).
     #[default]
     FlutedConsole,
+    /// Corpo largo con gonnellino graduato numerico per `Input`/`Output`/`Threshold`/`Boost`.
     BakeliteSkirted,
+    /// Corpo satinato scuro + arco luminoso `270°` ad alto contrasto + anello focus su hover.
     ModernRingArc,
+    /// Zero centrale a ore 12 con scatto magnetico morbido e arco simmetrico sinistro/destro
+    /// per controlli bipolari (Pan, Width, Tilt).
+    BipolarDetent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
