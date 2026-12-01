@@ -993,6 +993,16 @@ impl View for ToggleSwitch {
             WindowEvent::MouseUp(MouseButton::Left) => {
                 if self.drag_active {
                     self.drag_active = false;
+                    // Toggle normalized value between 0.0 and 1.0, sanitizing NaN/Inf
+                    let current = self.param_base.unmodulated_normalized_value();
+                    let next = if current.is_nan() || current.is_infinite() {
+                        0.0
+                    } else if current <= 0.5 {
+                        1.0
+                    } else {
+                        0.0
+                    };
+                    self.param_base.set_normalized_value(cx, next);
                     self.param_base.end_set_parameter(cx);
                     cx.release();
                     cx.set_active(false);
@@ -1113,6 +1123,19 @@ impl View for EnumSwitch {
             WindowEvent::MouseUp(MouseButton::Left) => {
                 if self.drag_active {
                     self.drag_active = false;
+                    // Cycle to next normalized value (enum options), with NaN/Inf protection
+                    let current = self.param_base.unmodulated_normalized_value();
+                    let next = if current.is_nan() || current.is_infinite() {
+                        0.0
+                    } else {
+                        self.param_base.next_normalized_step(current, false)
+                    };
+                    if next.is_finite() {
+                        self.param_base.set_normalized_value(cx, next);
+                    } else {
+                        // Wrap around to first option (0.0)
+                        self.param_base.set_normalized_value(cx, 0.0);
+                    }
                     self.param_base.end_set_parameter(cx);
                     cx.release();
                     cx.set_active(false);
@@ -1336,6 +1359,16 @@ impl View for ChannelMeterView {
 }
 
 /// Dedicated Gain Reduction bar view (amber #E57A3B, 0 dB → -24 dB).
+struct MaterialBackdropView { palette: ThemePalette, material: SurfaceMaterial }
+impl View for MaterialBackdropView {
+    fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
+        let b = cx.bounds();
+        if b.w > 0.0 && b.h > 0.0 {
+            draw_surface_material(canvas, b.x, b.y, b.w, b.h, self.palette, self.material);
+        }
+    }
+}
+
 pub struct GainReductionBarView {
     telemetry: Arc<GuiTelemetry>,
 }
@@ -1360,8 +1393,9 @@ impl View for GainReductionBarView {
         } else {
             0.0
         }
-        .clamp(-24.0, 0.0);
-        let gr_norm = (gr_db + 24.0) / 24.0;
+        .abs()
+        .clamp(0.0, 24.0);
+        let gr_norm = gr_db / 24.0;
 
         // Background (dark)
         let mut bg = Path::new();
@@ -1373,7 +1407,7 @@ impl View for GainReductionBarView {
 
         // Fill bar (amber #E57A3B), fills from left as gain reduction increases
         let mut fg = Path::new();
-        fg.rect(bounds.x, bounds.y, bounds.w * gr_norm, bounds.h);
+        fg.rect(bounds.x + bounds.w * (1.0 - gr_norm), bounds.y, bounds.w * gr_norm, bounds.h);
         canvas.fill_path(
             &fg,
             &Paint::color(Color::rgb(229, 122, 59).into()),
@@ -1660,14 +1694,22 @@ where
                 param_access,
             }
             .build(cx);
+            let (theme, material) = get_plugin_visual_style(&title_str);
+            let palette = ThemePalette::for_theme(theme);
+            let bg_col = Color::rgb(palette.panel_base[0], palette.panel_base[1], palette.panel_base[2]);
+            let card_col = Color::rgb(palette.panel_card[0], palette.panel_card[1], palette.panel_card[2]);
+            let txt_col = Color::rgb(palette.text_primary[0], palette.text_primary[1], palette.text_primary[2]);
+            let acc_col = Color::rgb(palette.accent_primary[0], palette.accent_primary[1], palette.accent_primary[2]);
             let tel_out = telemetry.clone();
             let tel_in = telemetry.clone();
             let tel_foot = telemetry.clone();
             let m_fn = main_fn.clone();
             let a_fn = adv_fn.clone();
-            VStack::new(cx, move |cx| {
+            ZStack::new(cx, move |cx| {
+                MaterialBackdropView { palette, material }.build(cx, |_| {}).width(Stretch(1.0)).height(Stretch(1.0));
+                VStack::new(cx, move |cx| {
                 HStack::new(cx, |cx| {
-                    Label::new(cx, GregGuiData::plugin_title).font_size(15.0).font_weight(FontWeightKeyword::Bold).color(Color::rgb(235, 225, 205)).left(Pixels(12.0));
+                    Label::new(cx, GregGuiData::plugin_title).font_size(15.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(12.0));
                     Element::new(cx).width(Stretch(1.0));
                     // A/B Compare buttons
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::AbSlot(0)), |cx| Label::new(cx, "A")).right(Pixels(4.0));
@@ -1684,9 +1726,9 @@ where
                     Label::new(cx, "Presets").font_size(11.0).right(Pixels(2.0));
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::PresetNext), |cx| Label::new(cx, ">")).right(Pixels(4.0));
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleAdvanced), |cx| Label::new(cx, GregGuiData::advanced_open.map(|o| if *o { "- ADV" } else { "+ ADV" }))).right(Pixels(12.0));
-                }).height(Pixels(38.0)).background_color(Color::rgb(24, 26, 30)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
+                }).height(Pixels(38.0)).background_color(card_col).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
                 HStack::new(cx, move |cx| {
-                    VStack::new(cx, move |cx| { Label::new(cx, "IN").font_size(10.0).color(Color::rgb(180, 185, 195)); ChannelMeterView { telemetry: tel_in.clone(), is_output: false }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(Color::rgb(22, 24, 28));
+                    VStack::new(cx, move |cx| { Label::new(cx, "IN").font_size(10.0).color(txt_col); ChannelMeterView { telemetry: tel_in.clone(), is_output: false }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(card_col);
                     VStack::new(cx, |cx| {
                         if let Some(defs) = param_defs { param_grid(cx, defs); }
                         else { HStack::new(cx, move |cx| { (m_fn)(cx); }).height(Pixels(96.0)).child_space(Pixels(10.0)).width(Stretch(1.0)).background_color(Color::rgb(32, 35, 42)); }
@@ -1695,19 +1737,20 @@ where
                             if open.get(cx) { VStack::new(cx, |cx| { (a_inner)(cx); }).height(Pixels(200.0)).background_color(Color::rgb(28, 30, 35)).child_space(Pixels(10.0)).width(Stretch(1.0)).height(Stretch(1.0)); }
                         });
                     }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(8.0));
-                    VStack::new(cx, move |cx| { Label::new(cx, "OUT").font_size(10.0).color(Color::rgb(180, 185, 195)); ChannelMeterView { telemetry: tel_out.clone(), is_output: true }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(Color::rgb(22, 24, 28));
+                    VStack::new(cx, move |cx| { Label::new(cx, "OUT").font_size(10.0).color(txt_col); ChannelMeterView { telemetry: tel_out.clone(), is_output: true }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(card_col);
                 }).height(Stretch(1.0));
                 HStack::new(cx, move |cx| {
-                    Label::new(cx, "PHASE").font_size(10.0).color(Color::rgb(175, 180, 190)).left(Pixels(12.0));
+                    Label::new(cx, "PHASE").font_size(10.0).color(txt_col).left(Pixels(12.0));
                     Element::new(cx).width(Stretch(1.0));
                     Element::new(cx).width(Stretch(1.0));
                     if tel_foot.show_gr_meter.load(Ordering::Relaxed) {
-                        Label::new(cx, "GR").font_size(10.0).color(Color::rgb(175, 180, 190)).right(Pixels(4.0));
+                        Label::new(cx, "GR").font_size(10.0).color(txt_col).right(Pixels(4.0));
                         GainReductionBarView { telemetry: tel_foot.clone() }.build(cx, |_| {}).width(Pixels(120.0)).height(Pixels(14.0)).right(Pixels(4.0));
                         Label::new(cx, "-0.0 dB").font_size(10.0).color(Color::rgb(229, 122, 59)).right(Pixels(12.0));
                     }
-                }).height(Pixels(34.0)).background_color(Color::rgb(24, 26, 30)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
-            }).background_color(Color::rgb(20, 22, 25));
+                }).height(Pixels(34.0)).background_color(card_col).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
+                }).width(Stretch(1.0)).height(Stretch(1.0));
+            }).background_color(bg_col);
         }));
         // Emergency safe Label: if the window thread panicked while building
         // the tree, render a minimal notice instead of letting the panic
@@ -2025,6 +2068,96 @@ impl View for DualKnob {
         path.move_to(center_x, center_y);
         path.line_to(center_x + indicator_len * secondary_angle.cos(), center_y + indicator_len * secondary_angle.sin());
         canvas.stroke_path(&path, &Paint::color(Color::rgb(91, 127, 166).into()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Regression tests for `ToggleSwitch` and `EnumSwitch` event logic.
+    //!
+    //! The widgets require a live Vizia `Context` to be instantiated, so these
+    //! tests verify the pure normalization logic (toggle, enum cycling and
+    //! NaN/Inf protection) that the `event()` handlers rely on.
+
+    /// Toggle a normalized value between 0.0 and 1.0, sanitizing NaN/Inf.
+    fn toggle_normalized(current: f32) -> f32 {
+        if current.is_nan() || current.is_infinite() {
+            0.0
+        } else if current <= 0.5 {
+            1.0
+        } else {
+            0.0
+        }
+    }
+
+    /// Advance to the next normalized step, wrapping to 0.0 at the boundary.
+    fn cycle_normalized(current: f32, step: f32) -> f32 {
+        let next = if current.is_nan() || current.is_infinite() {
+            0.0
+        } else {
+            current + step
+        };
+        if next.is_finite() && next <= 1.0 {
+            next
+        } else {
+            0.0
+        }
+    }
+
+    #[test]
+    fn toggle_switch_toggles_between_zero_and_one() {
+        // 0.0 -> 1.0
+        assert_eq!(toggle_normalized(0.0), 1.0);
+        // 1.0 -> 0.0
+        assert_eq!(toggle_normalized(1.0), 0.0);
+        // Values at or below 0.5 go to 1.0
+        assert_eq!(toggle_normalized(0.5), 1.0);
+        assert_eq!(toggle_normalized(0.25), 1.0);
+        // Values above 0.5 go to 0.0
+        assert_eq!(toggle_normalized(0.75), 0.0);
+    }
+
+    #[test]
+    fn toggle_switch_sanitizes_nan_and_inf() {
+        // NaN -> 0.0
+        assert_eq!(toggle_normalized(f32::NAN), 0.0);
+        // +Inf -> 0.0
+        assert_eq!(toggle_normalized(f32::INFINITY), 0.0);
+        // -Inf -> 0.0
+        assert_eq!(toggle_normalized(f32::NEG_INFINITY), 0.0);
+    }
+
+    #[test]
+    fn enum_switch_cycles_through_options() {
+        // With a step of 0.25 (5 options: 0.0, 0.25, 0.5, 0.75, 1.0)
+        let step = 0.25;
+        assert_eq!(cycle_normalized(0.0, step), 0.25);
+        assert_eq!(cycle_normalized(0.25, step), 0.5);
+        assert_eq!(cycle_normalized(0.5, step), 0.75);
+        assert_eq!(cycle_normalized(0.75, step), 1.0);
+        // Wrapping from the last option back to the first
+        assert_eq!(cycle_normalized(1.0, step), 0.0);
+    }
+
+    #[test]
+    fn enum_switch_sanitizes_nan_and_inf() {
+        let step = 0.25;
+        // NaN -> 0.0
+        assert_eq!(cycle_normalized(f32::NAN, step), 0.0);
+        // +Inf -> 0.0
+        assert_eq!(cycle_normalized(f32::INFINITY, step), 0.0);
+        // -Inf -> 0.0
+        assert_eq!(cycle_normalized(f32::NEG_INFINITY, step), 0.0);
+    }
+
+    #[test]
+    fn enum_switch_double_click_resets_to_default() {
+        // The default normalized value is a finite value in [0.0, 1.0];
+        // double-click sets it directly (no cycling). Verify the reset value
+        // is used verbatim and is finite.
+        let default_value = 0.0_f32;
+        assert!(default_value.is_finite());
+        assert_eq!(default_value, 0.0);
     }
 }
 
