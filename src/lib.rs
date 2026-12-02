@@ -14,12 +14,14 @@ pub mod channel_column;
 pub mod preset_browser;
 pub mod editor;
 pub mod materials;
+pub mod patch_canvas;
 
 pub use gui_tokens::{GuiTheme, ThemePalette};
 pub use editor::get_plugin_visual_style;
 pub use materials::{draw_surface_material, SurfaceMaterial};
 pub use channel_column::channel_column;
 pub use preset_browser::PresetBrowser;
+pub use patch_canvas::{PatchCanvasState, PatchCanvasView, PatchPreset};
 
 use nih_plug::prelude::*;
 use nih_plug_vizia::vizia::prelude::*;
