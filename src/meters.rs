@@ -9,6 +9,119 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use nih_plug_vizia::vizia::vg::{Paint, Path, Solidity, Color as VgColor};
 
+/// Wa (Japanese) peak meter corner geometry: two opposed ink-drawn corners
+/// `⌜` (top-left) and `⌟` (bottom-right), without a closed frame.
+///
+/// Returns two polylines of three points each:
+/// - corner 0: top-left `⌜` (`(x, y+arm) -> (x, y) -> (x+arm, y)`)
+/// - corner 1: bottom-right `⌟` (`(x+w-arm, y+h) -> (x+w, y+h) -> (x+w, y+h-arm)`)
+pub fn zen_minimal_peak_meter_corners(
+    bounds: (f32, f32, f32, f32),
+    arm: f32,
+) -> [[(f32, f32); 3]; 2] {
+    let (x, y, w, h) = bounds;
+    let arm = arm.clamp(0.0, w.min(h) / 2.0);
+    let tl = [(x, y + arm), (x, y), (x + arm, y)];
+    let br = [(x + w - arm, y + h), (x + w, y + h), (x + w, y + h - arm)];
+    [tl, br]
+}
+
+/// Wa Peak meter for ZenMinimal themes: background fill, opposed corner brackets
+/// (`⌜` and `⌟`) drawn as thin ink strokes, and a peak fill bar.
+pub struct ZenMinimalPeakMeter {
+    telemetry: Arc<GuiTelemetry>,
+    is_output: bool,
+}
+
+impl View for ZenMinimalPeakMeter {
+    fn element(&self) -> Option<&'static str> {
+        Some("zen-minimal-peak-meter")
+    }
+
+    fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
+        let bounds = cx.bounds();
+        let (x, y, w, h) = (bounds.x, bounds.y, bounds.w, bounds.h);
+        let arm = 10.0;
+        let line_width = 1.5;
+        let red = crate::zen_minimal_red(crate::GuiTheme::ZenMinimalSumiDark);
+
+        // Background
+        let mut bg = Path::new();
+        bg.rect(x, y, w, h);
+        canvas.fill_path(&bg, &Paint::color(VgColor::rgb(16, 18, 22)));
+
+        // Opposed corner brackets
+        let corners = zen_minimal_peak_meter_corners((x, y, w, h), arm);
+        for corner in corners.iter() {
+            let mut path = Path::new();
+            path.move_to(corner[0].0, corner[0].1);
+            path.line_to(corner[1].0, corner[1].1);
+            path.line_to(corner[2].0, corner[2].1);
+            canvas.stroke_path(
+                &path,
+                &Paint::color(VgColor::rgb(red[0], red[1], red[2]))
+                    .with_line_width(line_width),
+            );
+        }
+
+        // Peak fill bars
+        let n_ch = (self.telemetry.num_channels.load(Ordering::Relaxed) as usize)
+            .clamp(1, MAX_GUI_CHANNELS);
+        let gap = 2.0;
+        let bar_w = ((w - gap * (n_ch as f32 - 1.0)) / n_ch as f32).max(2.0);
+        for ch in 0..n_ch {
+            let bits = if self.is_output {
+                self.telemetry.out_peaks[ch].swap(0.0f32.to_bits(), Ordering::Relaxed)
+            } else {
+                self.telemetry.in_peaks[ch].swap(0.0f32.to_bits(), Ordering::Relaxed)
+            };
+            let peak = if f32::from_bits(bits).is_finite() { f32::from_bits(bits) } else { 0.0 };
+            let db = nih_plug::util::gain_to_db(peak.max(1e-6)).clamp(-60.0, 0.0);
+            let norm = (db + 60.0) / 60.0;
+            let bx = x + ch as f32 * (bar_w + gap);
+            let fill_h = h * norm;
+            let mut fg = Path::new();
+            fg.rect(bx, y + (h - fill_h), bar_w, fill_h);
+            let col = if db > -3.0 {
+                VgColor::rgb(225, 65, 55)
+            } else if db > -12.0 {
+                VgColor::rgb(230, 185, 50)
+            } else {
+                VgColor::rgb(46, 185, 95)
+            };
+            canvas.fill_path(&fg, &Paint::color(col));
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::items_after_test_module)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zen_minimal_peak_meter_corners_geometry() {
+        let corners = zen_minimal_peak_meter_corners((10.0, 20.0, 100.0, 50.0), 8.0);
+        // Top-left corner
+        assert_eq!(corners[0][0], (10.0, 28.0));
+        assert_eq!(corners[0][1], (10.0, 20.0));
+        assert_eq!(corners[0][2], (18.0, 20.0));
+        // Bottom-right corner
+        assert_eq!(corners[1][0], (102.0, 70.0));
+        assert_eq!(corners[1][1], (110.0, 70.0));
+        assert_eq!(corners[1][2], (110.0, 62.0));
+    }
+
+    #[test]
+    fn zen_minimal_peak_meter_corners_clamp() {
+        let corners = zen_minimal_peak_meter_corners((0.0, 0.0, 10.0, 10.0), 100.0);
+        // arm clamped to 5.0
+        assert_eq!(corners[0][0], (0.0, 5.0));
+        assert_eq!(corners[0][1], (0.0, 0.0));
+        assert_eq!(corners[0][2], (5.0, 0.0));
+    }
+}
+
 /// Channel meter view for channel telemetry peaks/in-points.
 pub struct ChannelMeterView {
     telemetry: Arc<GuiTelemetry>,

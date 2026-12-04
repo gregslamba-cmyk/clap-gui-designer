@@ -322,12 +322,22 @@ pub struct GregGuiData {
     pub toolbar: ToolbarState,
     /// Parameter accessors used by the toolbar for snapshot/restore.
     pub param_access: &'static [ParamAccess],
+    /// Japanese ZenMinimal theme toggle (ZenMinimalSumiDark <-> ZenMinimalWashiLight).
+    /// Only meaningful when the plugin's base theme is a ZenMinimal variant.
+    pub theme_washi_light: bool,
+    /// `Meter View` selector in the +ADV panel: `true` = Single (compact meter),
+    /// `false` = Per-Channel (one meter per active channel).
+    pub meter_view_single: bool,
 }
 
 #[derive(Debug, Clone)]
 pub enum GregGuiEvent {
     ToggleAdvanced,
     ResetClips,
+    /// Toggle between ZenMinimalSumiDark and ZenMinimalWashiLight.
+    ToggleTheme,
+    /// Toggle between Meter View Single and Per-Channel.
+    ToggleMeterView,
     /// Toggle snapshot into slot `slot` (0=A, 1=B).
     AbSlot(usize),
     /// Restore snapshot from slot `slot`.
@@ -356,6 +366,12 @@ impl Model for GregGuiData {
                     width: 900,
                     height: h,
                 }));
+            }
+            GregGuiEvent::ToggleTheme => {
+                self.theme_washi_light = !self.theme_washi_light;
+            }
+            GregGuiEvent::ToggleMeterView => {
+                self.meter_view_single = !self.meter_view_single;
             }
             GregGuiEvent::ResetClips => {
                 for ch in 0..MAX_GUI_CHANNELS {
@@ -1673,6 +1689,8 @@ pub fn create_fallback_editor(
             telemetry: telemetry_clone.clone(),
             toolbar: ToolbarState::new(title_str.as_str()),
             param_access: &[],
+            theme_washi_light: false,
+            meter_view_single: true,
         }
         .build(cx);
 
@@ -1815,15 +1833,24 @@ where
             model_builder(cx);
             assets::register_noto_sans_regular(cx);
             assets::register_noto_sans_bold(cx);
+            let base_style = get_plugin_visual_style(&title_str);
+            let base_theme = base_style.0;
+            let is_washi_light = matches!(base_theme, GuiTheme::ZenMinimalWashiLight);
+            let (theme, material) = if is_washi_light {
+                (GuiTheme::ZenMinimalWashiLight, base_style.1)
+            } else {
+                base_style
+            };
             GregGuiData {
                 plugin_title: title_str.clone(),
                 advanced_open: false,
                 telemetry: telemetry.clone(),
                 toolbar: ToolbarState::new(&title_str),
                 param_access,
+                theme_washi_light: is_washi_light,
+                meter_view_single: true,
             }
             .build(cx);
-            let (theme, material) = get_plugin_visual_style(&title_str);
             let palette = ThemePalette::for_theme(theme);
             let bg_col = Color::rgb(palette.panel_base[0], palette.panel_base[1], palette.panel_base[2]);
             let card_col = Color::rgb(palette.panel_card[0], palette.panel_card[1], palette.panel_card[2]);
@@ -1850,6 +1877,8 @@ where
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::PasteParams), |cx| Label::new(cx, "Paste")).right(Pixels(4.0));
                     // Save Default
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::SaveDefault), |cx| Label::new(cx, "Save Def")).right(Pixels(4.0));
+                    // Theme toggle (ZenMinimalSumiDark <-> ZenMinimalWashiLight)
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleTheme), |cx| Label::new(cx, GregGuiData::theme_washi_light.map(|o| if *o { "Washi" } else { "Sumi" }))).right(Pixels(4.0));
                     // Preset nav < > and label
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::PresetPrev), |cx| Label::new(cx, "<")).right(Pixels(2.0));
                     Label::new(cx, "Presets").font_size(11.0).right(Pixels(2.0));
@@ -1863,7 +1892,16 @@ where
                         else { HStack::new(cx, move |cx| { (m_fn)(cx); }).height(Pixels(96.0)).child_space(Pixels(10.0)).width(Stretch(1.0)).background_color(Color::rgb(32, 35, 42)); }
                         Binding::new(cx, GregGuiData::advanced_open, move |cx, open| {
                             let a_inner = a_fn.clone();
-                            if open.get(cx) { VStack::new(cx, |cx| { (a_inner)(cx); }).height(Pixels(200.0)).background_color(Color::rgb(28, 30, 35)).child_space(Pixels(10.0)).width(Stretch(1.0)).height(Stretch(1.0)); }
+                            if open.get(cx) {
+                                VStack::new(cx, move |cx| {
+                                    HStack::new(cx, move |cx| {
+                                        Label::new(cx, "Meter View").font_size(10.0).color(txt_col);
+                                        Element::new(cx).width(Stretch(1.0));
+                                        Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleMeterView), |cx| Label::new(cx, GregGuiData::meter_view_single.map(|o| if *o { "Single" } else { "Per-Ch" }))).right(Pixels(4.0));
+                                    }).height(Pixels(30.0)).background_color(Color::rgb(32, 35, 42)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0)).width(Stretch(1.0));
+                                    (a_inner)(cx);
+                                }).height(Pixels(200.0)).background_color(Color::rgb(28, 30, 35)).child_space(Pixels(10.0)).width(Stretch(1.0)).height(Stretch(1.0));
+                            }
                         });
                     }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(8.0));
                     VStack::new(cx, move |cx| { Label::new(cx, "OUT").font_size(10.0).color(txt_col); ChannelMeterView { telemetry: tel_out.clone(), is_output: true }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(card_col);
@@ -2374,6 +2412,8 @@ mod tests {
             telemetry,
             toolbar,
             param_access: &[],
+            theme_washi_light: false,
+            meter_view_single: true,
         };
 
         // write_clipboard should return error
@@ -2417,6 +2457,8 @@ mod tests {
             telemetry,
             toolbar,
             param_access: access_slice,
+            theme_washi_light: false,
+            meter_view_single: true,
         };
 
         // Write clipboard
