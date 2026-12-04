@@ -1,19 +1,6 @@
 //! Layout helpers: parametri, griglia, canale, preset browser.
+//! I tipi `ParamDef` e `WidgetKind` sono definiti in `lib.rs`.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ParamDef;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WidgetKind {
-    Knob,
-    Switch,
-    Dropdown,
-    Meter,
-    Fader,
-}
-
-pub fn param_grid() {}
-
-// Re-export from sibling modules
+pub use crate::{ParamDef, WidgetKind};
 pub use crate::channel_column::channel_column;
 pub use crate::preset_browser::PresetBrowser;

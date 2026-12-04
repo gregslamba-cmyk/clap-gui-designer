@@ -16,6 +16,20 @@ pub enum SurfaceMaterial {
     AnodizedBeadBlast,
     TolexLeather,
     MatteCarbon,
+    /// Blu cobalto anodizzato – tema opto valvolare
+    CobaltBlue,
+    /// Viola ametista profondo – tema EQ boutique
+    RoyalViolet,
+    /// Oro obsidiano – tema mastering vintage
+    ObsidianGold,
+    /// Cremisi Tolex – tema amplificatori
+    TolexCrimson,
+    /// Ambra Tweed – tema vintage
+    TweedAmber,
+    /// Minimalismo giapponese – variante Sumi Dark (inchiostro)
+    ZenMinimalSumiDark,
+    /// Minimalismo giapponese – variante Washi Light (carta avorio)
+    ZenMinimalWashiLight,
 }
 
 impl SurfaceMaterial {
@@ -29,6 +43,13 @@ impl SurfaceMaterial {
             SurfaceMaterial::AnodizedBeadBlast => [180, 140, 80],
             SurfaceMaterial::TolexLeather => [150, 120, 60],
             SurfaceMaterial::MatteCarbon => [40, 30, 20],
+            SurfaceMaterial::CobaltBlue => [24, 42, 66],
+            SurfaceMaterial::RoyalViolet => [34, 33, 59],
+            SurfaceMaterial::ObsidianGold => [24, 24, 28],
+            SurfaceMaterial::TolexCrimson => [64, 24, 20],
+            SurfaceMaterial::TweedAmber => [24, 24, 28],
+            SurfaceMaterial::ZenMinimalSumiDark => [20, 21, 24],
+            SurfaceMaterial::ZenMinimalWashiLight => [237, 234, 226],
         }
     }
 
@@ -42,6 +63,14 @@ impl SurfaceMaterial {
             SurfaceMaterial::AnodizedBeadBlast => 0.1,
             SurfaceMaterial::TolexLeather => 0.6,
             SurfaceMaterial::MatteCarbon => 0.9,
+            // I temi nuovi hanno nessuna grain: alpha 0.0 (solo patina aging).
+            SurfaceMaterial::CobaltBlue => 0.0,
+            SurfaceMaterial::RoyalViolet => 0.0,
+            SurfaceMaterial::ObsidianGold => 0.0,
+            SurfaceMaterial::TolexCrimson => 0.0,
+            SurfaceMaterial::TweedAmber => 0.0,
+            SurfaceMaterial::ZenMinimalSumiDark => 0.0,
+            SurfaceMaterial::ZenMinimalWashiLight => 0.0,
         }
     }
 }
@@ -143,5 +172,13 @@ pub fn draw_surface_material(
         SurfaceMaterial::AnodizedBeadBlast | SurfaceMaterial::MatteCarbon => {
             // Uniform satin / pure matte: no extra overlay
         }
+        // Nuovi temi: solo patina aging (grain_alpha = 0.0) — nessun overlay extra
+        SurfaceMaterial::CobaltBlue
+        | SurfaceMaterial::RoyalViolet
+        | SurfaceMaterial::ObsidianGold
+        | SurfaceMaterial::TolexCrimson
+        | SurfaceMaterial::TweedAmber
+        | SurfaceMaterial::ZenMinimalSumiDark
+        | SurfaceMaterial::ZenMinimalWashiLight => {}
     }
 }

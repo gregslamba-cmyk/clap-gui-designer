@@ -6,9 +6,6 @@
 
 use crate::{GuiTheme, SurfaceMaterial};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct GuiLayoutSpec;
-
 /// Seleziona automaticamente il tema cromatico e la finitura superficiale in base
 /// al titolo del plugin.
 ///
@@ -62,7 +59,3 @@ pub fn get_plugin_visual_style(title: &str) -> (GuiTheme, SurfaceMaterial) {
     // Fallback neutro per i plugin non mappati.
     (GuiTheme::ConsoleSage, SurfaceMaterial::BrushedMetal)
 }
-
-pub fn create_greg_editor() {}
-pub fn create_greg_editor_with_params() {}
-pub fn create_greg_editor_full() {}

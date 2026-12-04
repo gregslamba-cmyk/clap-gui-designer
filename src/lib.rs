@@ -15,6 +15,9 @@ pub mod preset_browser;
 pub mod editor;
 pub mod materials;
 pub mod patch_canvas;
+pub mod layout_ctx;
+pub mod layout_provider;
+pub mod primitives;
 
 pub use gui_tokens::{GuiTheme, ThemePalette};
 pub use editor::get_plugin_visual_style;
@@ -22,6 +25,8 @@ pub use materials::{draw_surface_material, SurfaceMaterial};
 pub use channel_column::channel_column;
 pub use preset_browser::PresetBrowser;
 pub use patch_canvas::{PatchCanvasState, PatchCanvasView, PatchPreset};
+pub use layout_ctx::{BandSpec, LayoutCtx, ParamSnapshot};
+pub use layout_provider::LayoutProvider;
 
 use nih_plug::prelude::*;
 use nih_plug_vizia::vizia::prelude::*;
@@ -66,6 +71,10 @@ pub struct GuiTelemetry {
     pub gain_reduction_db: AtomicU32,
     /// Correlazione di fase stereo [-1.0 .. +1.0].
     pub phase_correlation: AtomicU32,
+    /// Canale attivo per l'Inspector UI lock-free (AtomicU32, indice 0..num_channels-1).
+    pub active_channel: AtomicU32,
+    /// Livello di saturazione/uscita per TubeGlowWindow (0..1000 = 0%..100%).
+    pub saturation: AtomicU32,
     pub show_gr_meter: AtomicBool,
 }
 
@@ -79,6 +88,8 @@ impl GuiTelemetry {
             out_clip: std::array::from_fn(|_| AtomicBool::new(false)),
             gain_reduction_db: AtomicU32::new(0.0f32.to_bits()),
             phase_correlation: AtomicU32::new(1.0f32.to_bits()),
+            active_channel: AtomicU32::new(0),
+            saturation: AtomicU32::new(0),
             show_gr_meter: AtomicBool::new(show_gr),
         })
     }
@@ -115,6 +126,30 @@ impl GuiTelemetry {
             .store(gr_db_negative.min(0.0).to_bits(), Ordering::Relaxed);
         self.phase_correlation
             .store(phase.clamp(-1.0, 1.0).to_bits(), Ordering::Relaxed);
+    }
+
+    /// Imposta l'indice del canale attivo per l'Inspector UI lock-free (0..num_channels-1).
+    #[inline(always)]
+    pub fn set_active_channel(&self, ch: u32) {
+        self.active_channel.store(ch, Ordering::Relaxed);
+    }
+
+    /// Restituisce l'indice del canale attivo per l'Inspector UI.
+    #[inline(always)]
+    pub fn active_channel(&self) -> u32 {
+        self.active_channel.load(Ordering::Relaxed)
+    }
+
+    /// Imposta il livello di saturazione/uscita (0..1000 = 0%..100%) per TubeGlowWindow.
+    #[inline(always)]
+    pub fn set_saturation(&self, percent_0_1000: u32) {
+        self.saturation.store(percent_0_1000.min(1000), Ordering::Relaxed);
+    }
+
+    /// Restituisce il livello di saturazione corrente (0..1000).
+    #[inline(always)]
+    pub fn saturation(&self) -> u32 {
+        self.saturation.load(Ordering::Relaxed)
     }
 }
 
@@ -471,6 +506,8 @@ pub enum KnobStyle {
     /// Zero centrale a ore 12 con scatto magnetico morbido e arco simmetrico sinistro/destro
     /// per controlli bipolari (Pan, Width, Tilt).
     BipolarDetent,
+    /// Trimmer incassato a cacciavite per parametri secondari / ADVANCED (MiniTrimPot 16px).
+    MiniTrimPot,
 }
 
 /// Stile per bottoni e controlli dedicati (GUI_SPEC.md §6.2).
@@ -502,6 +539,8 @@ pub enum FaderStyle {
     ConsoleChannelFader,
     /// Mini slider orizzontale 80..120px per Mix %, Wow/Flutter, Stereo Width.
     MiniHorizontalSlider,
+    /// Vintage Bakelite lever: leva verticale vintage anni '60 per console mixer.
+    VintageBakeliteLever,
 }
 
 /// Stile per meter e display interattivi (GUI_SPEC.md §6.2).
@@ -513,6 +552,8 @@ pub enum MeterStyle {
     LedPeakMeter,
     /// Barra/ago Gain Reduction 0..-24 dB + valore numerico.
     GainReductionMeter,
+    /// Tube glow window: valvola con bagliore ambrato dinamico legato alla saturazione in telemetria.
+    TubeGlowWindow,
 }
 
 /// Archetipi di layout strutturale per plugin (GUI_SPEC.md §7).
@@ -767,6 +808,7 @@ impl View for RotaryKnob {
                 left.arc(center_x, center_y, arc_radius * 0.88, start_angle, angle, Solidity::Solid);
                 canvas.stroke_path(&left, &Paint::color(Color::rgb(220, 90, 60).into()));
             }
+            KnobStyle::MiniTrimPot => {}
         }
 
         // Current value indicator tick

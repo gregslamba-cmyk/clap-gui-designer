@@ -28,7 +28,7 @@ pub mod metrics {
     #[allow(dead_code)]
     pub const KNOB_SIZE_SMALL: f32 = 36.0;
 }
-/// 5 Temi Cromatici per Archetipo (GUI_SPEC.md §6.1).
+/// 7 Temi Cromatici per Archetipo (GUI_SPEC.md §6.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiTheme {
     VintageCream,   // Valvolare / Opto / Passive EQ
@@ -36,6 +36,20 @@ pub enum GuiTheme {
     TapePeach,      // Nastro & FET/Saturatori
     SpatialLavender,// Riverberi 3D, Phase/Mod
     ModernSurgical, // Mastering, Surgical EQ, Limiter
+    /// Blu cobalto anodizzato – tema opto valvolare
+    CobaltBlue,
+    /// Viola ametista profondo – tema EQ boutique
+    RoyalViolet,
+    /// Oro obsidiano – tema mastering vintage
+    ObsidianGold,
+    /// Cremisi Tolex – tema amplificatori
+    TolexCrimson,
+    /// Ambra Tweed – tema vintage
+    TweedAmber,
+    /// Minimalismo giapponese – variante Sumi Dark (inchiostro)
+    ZenMinimalSumiDark,
+    /// Minimalismo giapponese – variante Washi Light (carta avorio)
+    ZenMinimalWashiLight,
 }
 
 /// Palette completa per un tema.
@@ -141,6 +155,7 @@ impl ThemePalette {
                 meter_scale_line: [90, 94, 101],
                 meter_needle: [59, 199, 229],
             },
+            _ => Self::for_theme(GuiTheme::ModernSurgical),
         }
     }
 }
