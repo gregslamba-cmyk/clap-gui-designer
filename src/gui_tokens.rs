@@ -28,7 +28,7 @@ pub mod metrics {
     #[allow(dead_code)]
     pub const KNOB_SIZE_SMALL: f32 = 36.0;
 }
-/// 7 Temi Cromatici per Archetipo (GUI_SPEC.md §6.1).
+/// 9 Temi Cromatici per Archetipo (GUI_SPEC.md §6.1 + §11 Estetica Giapponese).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuiTheme {
     VintageCream,   // Valvolare / Opto / Passive EQ
@@ -46,7 +46,7 @@ pub enum GuiTheme {
     TolexCrimson,
     /// Ambra Tweed – tema vintage
     TweedAmber,
-    /// Minimalismo giapponese – variante Sumi Dark (inchiostro)
+    // Minimalismo giapponese – variante Sumi Dark (inchiostro) — DEFAULT
     ZenMinimalSumiDark,
     /// Minimalismo giapponese – variante Washi Light (carta avorio)
     ZenMinimalWashiLight,
@@ -154,6 +154,40 @@ impl ThemePalette {
                 meter_scale_bg: [20, 22, 25],
                 meter_scale_line: [90, 94, 101],
                 meter_needle: [59, 199, 229],
+            },
+            // Minimalismo giapponese – variante Sumi Dark (inchiostro) — DEFAULT
+            GuiTheme::ZenMinimalSumiDark => Self {
+                panel_base: [1, 11, 17],   // #1A1B1D sumi charcoal
+                panel_card: [45, 41, 36],   // #4A4D52 secondary grid
+                border: [64, 69, 80],      // #4A4D52
+                text_primary: [241, 245, 249], // #E5E2DA washi white
+                accent_primary: [229, 169, 59], // #E5A93B amber tick
+                accent_secondary: [47, 111, 109], // #2F6F6D ottanio
+                accent_warm: [212, 163, 115],  // #D4A373 pesca
+                led_green: [107, 207, 127],    // #6BCF7F
+                led_red: [229, 83, 83],        // #E55353
+                led_yellow: [240, 199, 94],    // #F0C75E
+                knob_indicator: [229, 169, 59], // #E5A93B
+                meter_scale_bg: [20, 22, 25],  // #141619
+                meter_scale_line: [90, 94, 101], // #5A5E65
+                meter_needle: [229, 169, 59],   // #E5A93B
+            },
+            // Minimalismo giapponese – variante Washi Light (carta avorio) — LIGHT
+            GuiTheme::ZenMinimalWashiLight => Self {
+                panel_base: [244, 242, 198], // #F4F2EC card
+                panel_card: [226, 210, 194],   // #F2ECE6
+                border: [250, 246, 208],       // #F4F2EC
+                text_primary: [30, 28, 26],    // #E5E2DA washi text
+                accent_primary: [229, 169, 59], // #E5A93B amber tick
+                accent_secondary: [47, 111, 109], // #2F6F6D ottanio
+                accent_warm: [212, 163, 115],  // #D4A373 pesca
+                led_green: [107, 207, 127],    // #6BCF7F
+                led_red: [229, 83, 83],        // #E55353
+                led_yellow: [240, 199, 94],    // #F0C75E
+                knob_indicator: [229, 169, 59], // #E5A93B
+                meter_scale_bg: [20, 22, 25],  // #141619
+                meter_scale_line: [90, 94, 101], // #5A5E65
+                meter_needle: [229, 169, 59],   // #E5A93B
             },
             _ => Self::for_theme(GuiTheme::ModernSurgical),
         }

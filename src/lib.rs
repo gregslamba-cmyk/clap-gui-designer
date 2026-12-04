@@ -14,6 +14,8 @@ pub mod channel_column;
 pub mod preset_browser;
 pub mod editor;
 pub mod materials;
+pub mod knobs;
+pub mod meters;
 pub mod patch_canvas;
 pub mod layout_ctx;
 pub mod layout_provider;
@@ -508,6 +510,41 @@ pub enum KnobStyle {
     BipolarDetent,
     /// Trimmer incassato a cacciavite per parametri secondari / ADVANCED (MiniTrimPot 16px).
     MiniTrimPot,
+    /// Cerchio vuoto a tratto sottile (1.5px) con interno trasparente e
+    /// piccolo cerchio pieno in Rosso Mattone vicino al bordo interno (ZenMinimal).
+    ZenMinimalRing,
+}
+
+/// Materiale superficiale della manopola per il rendering fotorealistico (femtovg).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KnobMaterial {
+    /// Plastica ABS opaca.
+    #[default]
+    AbsPlastic,
+    /// Bachelite lucida (riflessi concentrati, gommalacca).
+    BacheliteLucida,
+    /// Bachelite satinata (riflessi diffusi, minore specularità).
+    BacheliteSatin,
+    /// Alluminio tornito con riflesso conico anisotropo (spazzolatura radiale).
+    TurnedAluminum,
+    /// Ottone invecchiato/ossidato (patina ossidativa #7A3B1E/#9C4A24).
+    AgedBronze,
+    /// MiniTrimPot incassato a cacciavite (16px, taglio centrale).
+    MiniTrimPot,
+}
+
+/// Colore Rosso Mattone per indicatori ZenMinimal: `#C8523B` sul tema dark,
+/// `#B8432E` sul tema chiaro.
+pub const ZEN_MINIMAL_RED_DARK: [u8; 3] = [0xC8, 0x52, 0x3B];
+pub const ZEN_MINIMAL_RED_LIGHT: [u8; 3] = [0xB8, 0x43, 0x2E];
+
+/// Restituisce il Rosso Mattone adeguato al tema selezionato per gli
+/// indicatori ZenMinimal (position-dot delle manopole, cursori fader, switch).
+pub fn zen_minimal_red(theme: GuiTheme) -> [u8; 3] {
+    match theme {
+        GuiTheme::ZenMinimalWashiLight => ZEN_MINIMAL_RED_LIGHT,
+        _ => ZEN_MINIMAL_RED_DARK,
+    }
 }
 
 /// Stile per bottoni e controlli dedicati (GUI_SPEC.md §6.2).
@@ -541,6 +578,8 @@ pub enum FaderStyle {
     MiniHorizontalSlider,
     /// Vintage Bakelite lever: leva verticale vintage anni '60 per console mixer.
     VintageBakeliteLever,
+    /// Linea guida sottile (1px) con cursore a cerchio vuoto scorrevole (ZenMinimal).
+    ZenMinimalLine,
 }
 
 /// Stile per meter e display interattivi (GUI_SPEC.md §6.2).
@@ -809,6 +848,34 @@ impl View for RotaryKnob {
                 canvas.stroke_path(&left, &Paint::color(Color::rgb(220, 90, 60).into()));
             }
             KnobStyle::MiniTrimPot => {}
+            KnobStyle::ZenMinimalRing => {
+                // Cerchio vuoto a tratto sottile (1.5px) con interno trasparente e
+                // piccolo cerchio pieno in Rosso Mattone vicino al bordo interno
+                // come indicatore di posizione (ZenMinimal).
+                let red = ZEN_MINIMAL_RED_DARK;
+                // Anello esterno: tratto 1.5px
+                let mut ring = Path::new();
+                ring.arc(center_x, center_y, knob_radius, start_angle, end_angle, Solidity::Solid);
+                canvas.stroke_path(
+                    &ring,
+                    &Paint::color(
+                        nih_plug_vizia::vizia::vg::Color::rgb(red[0], red[1], red[2])
+                    ).with_line_width(1.5),
+                );
+                // Indicatore di posizione: piccolo cerchio pieno a raggio ~0.85 * knob_radius
+                let indicator_radius = 2.0;
+                let dot_r = knob_radius * 0.85;
+                let dot_x = center_x + dot_r * angle.cos();
+                let dot_y = center_y + dot_r * angle.sin();
+                let mut dot = Path::new();
+                dot.circle(dot_x, dot_y, indicator_radius);
+                canvas.fill_path(
+                    &dot,
+                    &Paint::color(
+                        nih_plug_vizia::vizia::vg::Color::rgb(red[0], red[1], red[2])
+                    ),
+                );
+            }
         }
 
         // Current value indicator tick
@@ -1426,7 +1493,7 @@ impl View for MaterialBackdropView {
     fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
         let b = cx.bounds();
         if b.w > 0.0 && b.h > 0.0 {
-            draw_surface_material(canvas, b.x, b.y, b.w, b.h, self.palette, self.material);
+            draw_surface_material(canvas, b.x, b.y, b.w, b.h, self.palette, self.material, 0.0);
         }
     }
 }
