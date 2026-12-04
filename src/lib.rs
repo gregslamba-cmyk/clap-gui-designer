@@ -328,6 +328,8 @@ pub struct GregGuiData {
     /// `Meter View` selector in the +ADV panel: `true` = Single (compact meter),
     /// `false` = Per-Channel (one meter per active channel).
     pub meter_view_single: bool,
+    /// `Spectrum Analyzer` toggle in the +ADV panel: `true` = ON, `false` = OFF (default).
+    pub spectrum_analyzer: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -342,6 +344,8 @@ pub enum GregGuiEvent {
     AbSlot(usize),
     /// Restore snapshot from slot `slot`.
     AbRecall(usize),
+    /// Toggle the `Spectrum Analyzer` panel row (default OFF).
+    ToggleSpectrum,
     /// Copy current params to shared clipboard.
     CopyParams,
     /// Paste clipboard params into this instance.
@@ -361,7 +365,10 @@ impl Model for GregGuiData {
         event.map(|msg, _| match msg {
             GregGuiEvent::ToggleAdvanced => {
                 self.advanced_open = !self.advanced_open;
-                let h = if self.advanced_open { 560 } else { 380 };
+                let mut h = 380 + if self.advanced_open { 180 } else { 0 };
+                if self.spectrum_analyzer {
+                    h += 120;
+                }
                 cx.emit(WindowEvent::SetSize(WindowSize {
                     width: 900,
                     height: h,
@@ -409,6 +416,9 @@ impl Model for GregGuiData {
                 if n > 0 {
                     self.toolbar.preset_index = (self.toolbar.preset_index + 1) % n;
                 }
+            }
+            GregGuiEvent::ToggleSpectrum => {
+                self.spectrum_analyzer = !self.spectrum_analyzer;
             }
             GregGuiEvent::SavePreset(ref name) => {
                 let _ = self.save_preset(name);
@@ -1691,6 +1701,7 @@ pub fn create_fallback_editor(
             param_access: &[],
             theme_washi_light: false,
             meter_view_single: true,
+            spectrum_analyzer: false,
         }
         .build(cx);
 
@@ -1849,6 +1860,7 @@ where
                 param_access,
                 theme_washi_light: is_washi_light,
                 meter_view_single: true,
+                spectrum_analyzer: false,
             }
             .build(cx);
             let palette = ThemePalette::for_theme(theme);
@@ -2414,6 +2426,7 @@ mod tests {
             param_access: &[],
             theme_washi_light: false,
             meter_view_single: true,
+            spectrum_analyzer: false,
         };
 
         // write_clipboard should return error
@@ -2459,6 +2472,7 @@ mod tests {
             param_access: access_slice,
             theme_washi_light: false,
             meter_view_single: true,
+            spectrum_analyzer: false,
         };
 
         // Write clipboard
