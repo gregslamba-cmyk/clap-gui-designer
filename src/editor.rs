@@ -16,6 +16,18 @@ use crate::{GuiTheme, SurfaceMaterial};
 pub fn get_plugin_visual_style(title: &str) -> (GuiTheme, SurfaceMaterial) {
     let t = title.trim().to_uppercase();
 
+    // ZenMinimal Sumi Dark — tema per i plugin moderni della suite:
+    // Surgical EQ, Limiter, Space, M/S, Phase, Bay.
+    if t.contains("SURGICAL")
+        || t.contains("LIMITER")
+        || t.contains("M/S")
+        || t.contains("SPACE")
+        || t.contains("PHASE")
+        || t.contains("BAY")
+    {
+        return (GuiTheme::ZenMinimalSumiDark, SurfaceMaterial::ZenMinimalSumiDark);
+    }
+
     // Valvolari / Opto / Passive EQ — crema vintage e smalto opaco.
     if t.contains("A2A") || t.contains("A3A") || t.contains("CHILD") || t.contains("PLUGTEC") {
         return (GuiTheme::VintageCream, SurfaceMaterial::EnamelCrepe);

@@ -674,7 +674,17 @@ impl RotaryKnob {
             cx,
             ParamWidgetBase::build_view(params, params_to_param, move |cx, param_data| {
                 let display_value_lens = param_data.make_lens(|param| {
-                    param.normalized_value_to_string(param.unmodulated_normalized_value(), true)
+                    let v = param.unmodulated_normalized_value();
+                    let v = if v.is_nan() || v.is_infinite() || !v.is_finite() { 0.0 } else { v };
+                    let mut s = format!("{:.2}", v);
+                    if s.contains('.') {
+                        s = s.trim_end_matches('0').to_owned();
+                        if s.ends_with('.') {
+                            s.pop();
+                            s.push_str(".0");
+                        }
+                    }
+                    s
                 });
 
                 VStack::new(cx, |cx| {
@@ -737,9 +747,10 @@ impl View for RotaryKnob {
             WindowEvent::MouseMove(_x, y) => {
                 if self.drag_active {
                     // Full normalized range (0.0..1.0) mapped over 200px vertical travel.
-                    // With Shift (0.1x) resolution is finer: each pixel moves by 0.1/200 of a step.
+                    // Drag UP (decreasing y) INCREASES value; DOWN (increasing y) DECREASES value.
+                    // With Shift (0.1x) resolution is finer.
                     let scale = if cx.modifiers().shift() { 0.1 } else { 1.0 };
-                    let delta = (*y - self.drag_start_y) * scale / 200.0;
+                    let delta = (self.drag_start_y - *y) * scale / 200.0;
                     let norm = self.drag_start_norm + delta;
                     let norm = norm.clamp(0.0, 1.0);
                     if (norm - self.last_norm).abs() > 0.002 {
@@ -807,6 +818,33 @@ impl View for RotaryKnob {
             &path,
             &Paint::color(Color::rgb(colours::SURFACE[0], colours::SURFACE[1], colours::SURFACE[2]).into()),
         );
+
+        // Full knob body: ombra (shadow) + disco riempito con luce radiale simulata.
+        // ZenMinimalRing resta "vuoto" (solo anello 1.5px) per specifica di design.
+        if self.style != KnobStyle::ZenMinimalRing {
+            // Ombra portata: disco leggermente spostato in basso-destra
+            let shadow_offset = 2.0;
+            let mut shadow = Path::new();
+            shadow.circle(center_x + shadow_offset, center_y + shadow_offset, knob_radius * 0.95);
+            canvas.fill_path(
+                &shadow,
+                &Paint::color(Color::rgb(40, 40, 45).into()),
+            );
+            // Disco corpo: base scura + highlight superiore-sinistra per effetto 3D
+            let mut body = Path::new();
+            body.circle(center_x, center_y, knob_radius * 0.92);
+            canvas.fill_path(
+                &body,
+                &Paint::color(Color::rgb(colours::BORDER[0], colours::BORDER[1], colours::BORDER[2]).into()),
+            );
+            // Highlight radiale: disco leggermente più piccolo spostato in alto-sinistra
+            let mut highlight = Path::new();
+            highlight.circle(center_x - shadow_offset * 0.5, center_y - shadow_offset * 0.5, knob_radius * 0.62);
+            canvas.fill_path(
+                &highlight,
+                &Paint::color(Color::rgb(70, 78, 90).into()),
+            );
+        }
 
         // Outer bevel ring (border #2E333D)
         let mut path = Path::new();
@@ -904,17 +942,19 @@ impl View for RotaryKnob {
             }
         }
 
-        // Current value indicator tick
-        let indicator_len = arc_radius * 0.6;
-        let ix = center_x + indicator_len * angle.cos();
-        let iy = center_y + indicator_len * angle.sin();
-        let mut path = Path::new();
-        path.move_to(center_x, center_y);
-        path.line_to(ix, iy);
-        canvas.stroke_path(
-            &path,
-            &Paint::color(Color::rgb(colours::TEXT[0], colours::TEXT[1], colours::TEXT[2]).into()),
-        );
+        // Current value indicator tick (only for non-ZenMinimalRing styles)
+        if self.style != KnobStyle::ZenMinimalRing {
+            let indicator_len = arc_radius * 0.6;
+            let ix = center_x + indicator_len * angle.cos();
+            let iy = center_y + indicator_len * angle.sin();
+            let mut path = Path::new();
+            path.move_to(center_x, center_y);
+            path.line_to(ix, iy);
+            canvas.stroke_path(
+                &path,
+                &Paint::color(Color::rgb(colours::TEXT[0], colours::TEXT[1], colours::TEXT[2]).into()),
+            );
+        }
     }
 }
 
@@ -2123,7 +2163,8 @@ impl View for DualKnob {
             WindowEvent::MouseMove(_x, y) => {
                 if self.drag_active {
                     let sc = cx.modifiers().shift();
-                    let delta = (*y - self.drag_start_y) * if sc { 0.1 } else { 1.0 } / 200.0;
+                    // Drag UP (decreasing y) INCREASES value; DOWN (increasing y) DECREASES value.
+                    let delta = (self.drag_start_y - *y) * if sc { 0.1 } else { 1.0 } / 200.0;
                     let norm = (self.drag_start_norm + delta).clamp(0.0, 1.0);
                     if (norm - self.last_norm).abs() > 0.002 {
                         self.primary_param.set_normalized_value(cx, norm);
@@ -2134,7 +2175,8 @@ impl View for DualKnob {
                 if self.drag_active_secondary {
                     let sc = cx.modifiers().shift();
                     let cur = self.secondary_param.unmodulated_normalized_value();
-                    let next = if *y > self.drag_start_y_secondary {
+                    // Dragging UP increases, DOWN decreases.
+                    let next = if *y < self.drag_start_y_secondary {
                         self.secondary_param.next_normalized_step(cur, sc)
                     } else {
                         self.secondary_param.previous_normalized_step(cur, sc)
