@@ -111,6 +111,7 @@ impl LayoutCtx {
     }
 
     /// Builds a channel column vertical: label, meter left, knobs right.
+    #[allow(clippy::too_many_arguments)]
     pub fn channel_column<'a, L, Params, MF, MP, MM, MS>(
         cx: &'a mut Context,
         params: L,
