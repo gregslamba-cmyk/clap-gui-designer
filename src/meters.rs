@@ -313,3 +313,71 @@ impl View for TubeGlowWindow {
         canvas.fill_path(&amber, &Paint::color(VgColor::rgb(240, 199, 94)));
     }
 }
+
+/// Phase correlation bar view: horizontal bar from -1.0 (left) to +1.0 (right)
+/// with zero center mark. Green for in-phase (0..+1), red/amber for out-of-phase (-1..0).
+pub struct PhaseCorrelationBarView {
+    pub telemetry: Arc<GuiTelemetry>,
+}
+
+impl View for PhaseCorrelationBarView {
+    fn element(&self) -> Option<&'static str> {
+        Some("phase-correlation-bar")
+    }
+
+    fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
+        let bounds = cx.bounds();
+        let (x, y, w, h) = (bounds.x, bounds.y, bounds.w, bounds.h);
+
+        // Background track
+        let mut bg = Path::new();
+        bg.rect(x, y, w, h);
+        canvas.fill_path(&bg, &Paint::color(VgColor::rgb(24, 26, 30)));
+
+        // Zero center line
+        let center_x = x + w / 2.0;
+        let mut center_line = Path::new();
+        center_line.move_to(center_x, y);
+        center_line.line_to(center_x, y + h);
+        canvas.stroke_path(
+            &center_line,
+            &Paint::color(VgColor::rgb(80, 85, 95)).with_line_width(1.0),
+        );
+
+        // Phase correlation value
+        let phase_bits = self.telemetry.phase_correlation.load(Ordering::Relaxed);
+        let phase = if f32::from_bits(phase_bits).is_finite() {
+            f32::from_bits(phase_bits)
+        } else {
+            1.0
+        };
+
+        // Indicator position: -1.0 -> left edge (x), 0.0 -> center, +1.0 -> right edge (x + w)
+        let indicator_x = center_x + (phase * w / 2.0);
+        let indicator_w = 3.0;
+
+        // Color: green for in-phase (0..+1), red/amber for out-of-phase (-1..0)
+        let (r, g, b) = if phase >= 0.0 {
+            (46, 185, 95) // green
+        } else {
+            (225, 65, 55) // red
+        };
+
+        let mut indicator = Path::new();
+        indicator.rect(indicator_x - indicator_w / 2.0, y, indicator_w, h);
+        canvas.fill_path(&indicator, &Paint::color(VgColor::rgb(r, g, b)));
+
+        // Optional: thin white lines at -1, 0, +1 marks
+        let mark_y = y + h + 2.0;
+        for mark_phase in [-1.0, 0.0, 1.0] {
+            let mx = center_x + (mark_phase * w / 2.0);
+            let mut mark = Path::new();
+            mark.move_to(mx, mark_y);
+            mark.line_to(mx, mark_y + 4.0);
+            canvas.stroke_path(
+                &mark,
+                &Paint::color(VgColor::rgb(120, 125, 135)).with_line_width(1.0),
+            );
+        }
+    }
+}

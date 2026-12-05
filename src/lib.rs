@@ -29,6 +29,7 @@ pub use preset_browser::PresetBrowser;
 pub use patch_canvas::{PatchCanvasState, PatchCanvasView, PatchPreset};
 pub use layout_ctx::{BandSpec, LayoutCtx, ParamSnapshot};
 pub use layout_provider::LayoutProvider;
+pub use meters::PhaseCorrelationBarView;
 
 use nih_plug::prelude::*;
 use nih_plug_vizia::vizia::prelude::*;
@@ -1897,6 +1898,7 @@ where
                 spectrum_analyzer: false,
             }
             .build(cx);
+            let is_digital_vibe = matches!(theme, GuiTheme::ZenMinimalSumiDark);
             let palette = ThemePalette::for_theme(theme);
             let bg_col = Color::rgb(palette.panel_base[0], palette.panel_base[1], palette.panel_base[2]);
             let card_col = Color::rgb(palette.panel_card[0], palette.panel_card[1], palette.panel_card[2]);
@@ -1923,8 +1925,6 @@ where
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::PasteParams), |cx| Label::new(cx, "Paste")).right(Pixels(4.0));
                     // Save Default
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::SaveDefault), |cx| Label::new(cx, "Save Def")).right(Pixels(4.0));
-                    // Theme toggle (ZenMinimalSumiDark <-> ZenMinimalWashiLight)
-                    Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleTheme), |cx| Label::new(cx, GregGuiData::theme_washi_light.map(|o| if *o { "Washi" } else { "Sumi" }))).right(Pixels(4.0));
                     // Preset nav < > and label
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::PresetPrev), |cx| Label::new(cx, "<")).right(Pixels(2.0));
                     Label::new(cx, "Presets").font_size(11.0).right(Pixels(2.0));
@@ -1952,14 +1952,18 @@ where
                     }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(8.0));
                     VStack::new(cx, move |cx| { Label::new(cx, "OUT").font_size(10.0).color(txt_col); ChannelMeterView { telemetry: tel_out.clone(), is_output: true }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(card_col);
                 }).height(Stretch(1.0));
+                // Universal Footer: PHASE correlation bar + GR meter + Yin-Yang toggle
                 HStack::new(cx, move |cx| {
-                    Label::new(cx, "PHASE").font_size(10.0).color(txt_col).left(Pixels(12.0));
-                    Element::new(cx).width(Stretch(1.0));
-                    Element::new(cx).width(Stretch(1.0));
+                    Label::new(cx, "PHASE").font_size(10.0).color(txt_col).left(Pixels(6.0));
+                    PhaseCorrelationBarView { telemetry: tel_foot.clone() }.build(cx, |_| {}).width(Pixels(86.0)).height(Pixels(20.0)).left(Pixels(6.0));
+                    Label::new(cx, "+0.00").font_size(10.0).color(txt_col).left(Pixels(6.0));
                     if tel_foot.show_gr_meter.load(Ordering::Relaxed) {
-                        Label::new(cx, "GR").font_size(10.0).color(txt_col).right(Pixels(4.0));
-                        GainReductionBarView { telemetry: tel_foot.clone() }.build(cx, |_| {}).width(Pixels(120.0)).height(Pixels(14.0)).right(Pixels(4.0));
-                        Label::new(cx, "-0.0 dB").font_size(10.0).color(Color::rgb(229, 122, 59)).right(Pixels(12.0));
+                        Label::new(cx, "GR").font_size(10.0).color(txt_col).left(Pixels(8.0));
+                        GainReductionBarView { telemetry: tel_foot.clone() }.build(cx, |_| {}).width(Pixels(100.0)).height(Pixels(14.0)).left(Pixels(8.0));
+                        Label::new(cx, "-0.0 dB").font_size(10.0).color(Color::rgb(229, 122, 59)).left(Pixels(8.0));
+                    }
+                    if is_digital_vibe {
+                        Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleTheme), |cx| Label::new(cx, "☯")).right(Pixels(10.0));
                     }
                 }).height(Pixels(34.0)).background_color(card_col).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
                 }).width(Stretch(1.0)).height(Stretch(1.0));
