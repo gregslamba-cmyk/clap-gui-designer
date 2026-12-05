@@ -9,6 +9,25 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use nih_plug_vizia::vizia::vg::{Paint, Path, Solidity, Color as VgColor};
 
+/// Converte un valore di picco lineare (0.0..1.0) in dBFS (-60.0..0.0).
+pub fn linear_peak_to_db(peak: f32) -> f64 {
+    if peak <= 0.0 || !peak.is_finite() {
+        -60.0
+    } else {
+        (20.0 * (peak as f64).log10()).clamp(-60.0, 0.0)
+    }
+}
+
+/// Formatta un valore in dB per visualizzazione: "-\u{221e}" per -∞,
+/// altrimenti "{:.1} dB" (es. "-12.5 dB").
+pub fn format_db_readout(db: f64) -> String {
+    if db <= -59.9 || !db.is_finite() {
+        "-\u{221e}".to_string()
+    } else {
+        format!("{:.1} dB", db)
+    }
+}
+
 /// Wa (Japanese) peak meter corner geometry: two opposed ink-drawn corners
 /// `⌜` (top-left) and `⌟` (bottom-right), without a closed frame.
 ///

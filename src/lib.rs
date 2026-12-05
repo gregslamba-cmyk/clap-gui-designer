@@ -58,6 +58,11 @@ pub mod prelude {
     pub use crate::EnumSwitch;
     pub use crate::DropdownSelect;
     pub use crate::{KnobSize, KnobStyle, ButtonStyle, SwitchStyle, FaderStyle, MeterStyle, Archetype};
+    pub use crate::meters::{
+        AnalogVuMeter, TubeGlowWindow, PhaseCorrelationBarView, ChannelMeterView,
+        GainReductionBarView, ZenMinimalPeakMeter, linear_peak_to_db, format_db_readout,
+    };
+    pub use crate::primitives::fader::ConsoleChannelFader;
 }
 
 /// Numero massimo di canali simultanei supportati nei meter multicanale SX/DX.
@@ -1898,7 +1903,7 @@ where
                 spectrum_analyzer: false,
             }
             .build(cx);
-            let is_digital_vibe = matches!(theme, GuiTheme::ZenMinimalSumiDark);
+            let is_digital_vibe = matches!(theme, GuiTheme::ZenMinimalSumiDark | GuiTheme::ZenMinimalWashiLight);
             let palette = ThemePalette::for_theme(theme);
             let bg_col = Color::rgb(palette.panel_base[0], palette.panel_base[1], palette.panel_base[2]);
             let card_col = Color::rgb(palette.panel_card[0], palette.panel_card[1], palette.panel_card[2]);
