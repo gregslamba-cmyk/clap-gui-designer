@@ -661,6 +661,24 @@ impl RotaryKnob {
         P: Param + 'static,
         FMap: Fn(&Params) -> &P + Copy + 'static,
     {
+        Self::new_with_style(cx, params, params_to_param, size, KnobStyle::default())
+    }
+
+    /// Costruttore completo che consente di scegliere lo stile visivo (`KnobStyle`)
+    /// per la manopola (es. `ZenMinimalRing` per il tema ZenMinimal).
+    pub fn new_with_style<L, Params, P, FMap>(
+        cx: &mut Context,
+        params: L,
+        params_to_param: FMap,
+        size: KnobSize,
+        style: KnobStyle,
+    ) -> Handle<'_, RotaryKnob>
+    where
+        L: Lens<Target = Params> + Clone,
+        Params: 'static,
+        P: Param + 'static,
+        FMap: Fn(&Params) -> &P + Copy + 'static,
+    {
         Self {
             param_base: ParamWidgetBase::new(cx, params, params_to_param),
             drag_active: false,
@@ -668,7 +686,7 @@ impl RotaryKnob {
             drag_start_norm: 0.0,
             last_norm: 0.0,
             size,
-            style: KnobStyle::default(),
+            style,
         }
         .build(
             cx,
@@ -810,14 +828,6 @@ impl View for RotaryKnob {
         };
         // Interpola direttamente da start_angle a end_angle su [0.0..1.0] (nessun offset ±135°).
         let angle = start_angle + (end_angle - start_angle) * normalized;
-
-        // Background fill (dark)
-        let mut path = Path::new();
-        path.rect(bounds.x, bounds.y, bounds.w as f32, bounds.h as f32);
-        canvas.fill_path(
-            &path,
-            &Paint::color(Color::rgb(colours::SURFACE[0], colours::SURFACE[1], colours::SURFACE[2]).into()),
-        );
 
         // Full knob body: ombra (shadow) + disco riempito con luce radiale simulata.
         // ZenMinimalRing resta "vuoto" (solo anello 1.5px) per specifica di design.
@@ -1224,23 +1234,14 @@ impl View for ToggleSwitch {
 
         let mut path = Path::new();
         path.rounded_rect(x, y, box_w, box_h, 4.0);
-        if is_active {
-            canvas.fill_path(
-                &path,
-                &Paint::color(Color::rgba(229, 169, 59, 100).into()),
-            );
+        let border_col = if is_active {
+            Color::rgb(229, 169, 59)
         } else {
-            canvas.fill_path(
-                &path,
-                &Paint::color(Color::rgb(45, 48, 55).into()),
-            );
-        }
-
-        let mut path = Path::new();
-        path.rounded_rect(x, y, box_w, box_h, 4.0);
+            Color::rgb(120, 126, 138)
+        };
         canvas.stroke_path(
             &path,
-            &Paint::color(Color::rgb(70, 72, 80).into()),
+            &Paint::color(border_col.into()),
         );
     }
 }
@@ -1361,16 +1362,9 @@ impl View for EnumSwitch {
 
         let mut path = Path::new();
         path.rounded_rect(x, y, box_w, box_h, 4.0);
-        canvas.fill_path(
-            &path,
-            &Paint::color(Color::rgb(45, 48, 55).into()),
-        );
-
-        let mut path = Path::new();
-        path.rounded_rect(x, y, box_w, box_h, 4.0);
         canvas.stroke_path(
             &path,
-            &Paint::color(Color::rgb(70, 72, 80).into()),
+            &Paint::color(Color::rgb(120, 126, 138).into()),
         );
     }
 }
@@ -1656,7 +1650,7 @@ impl ParamDef {
 /// horizontal layout with a label above each control and the current value
 /// below it. The grid fills the available width and wraps to the next row.
 pub fn param_grid(cx: &mut Context, defs: &[ParamDef]) {
-    const PER_ROW: usize = 6;
+    const PER_ROW: usize = 5;
     VStack::new(cx, move |cx| {
         for row in defs.chunks(PER_ROW) {
             HStack::new(cx, move |cx| {
@@ -1665,7 +1659,7 @@ pub fn param_grid(cx: &mut Context, defs: &[ParamDef]) {
                 }
             })
             .child_space(Pixels(metrics::GUTTER))
-            .height(Pixels(metrics::KNOB_H));
+            .height(Pixels(120.0));
         }
     })
     .child_space(Pixels(metrics::GUTTER))
@@ -2261,9 +2255,6 @@ impl View for DualKnob {
         };
         let primary_angle = start_angle + (end_angle - start_angle) * normalized_primary;
         let secondary_angle = start_angle + (end_angle - start_angle) * normalized_secondary;
-        let mut path = Path::new();
-        path.rect(bounds.x, bounds.y, bounds.w as f32, bounds.h as f32);
-        canvas.fill_path(&path, &Paint::color(Color::rgb(colours::SURFACE[0], colours::SURFACE[1], colours::SURFACE[2]).into()));
         let mut path = Path::new();
         path.arc(center_x, center_y, knob_radius, start_angle, end_angle, Solidity::Solid);
         canvas.stroke_path(&path, &Paint::color(Color::rgb(colours::BORDER[0], colours::BORDER[1], colours::BORDER[2]).into()));
