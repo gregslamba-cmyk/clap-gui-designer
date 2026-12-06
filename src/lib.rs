@@ -371,14 +371,7 @@ impl Model for GregGuiData {
         event.map(|msg, _| match msg {
             GregGuiEvent::ToggleAdvanced => {
                 self.advanced_open = !self.advanced_open;
-                let mut h = 380 + if self.advanced_open { 180 } else { 0 };
-                if self.spectrum_analyzer {
-                    h += 120;
-                }
-                cx.emit(WindowEvent::SetSize(WindowSize {
-                    width: 900,
-                    height: h,
-                }));
+                // No window resize: +ADV panel overlays MAIN area without changing DAW window size
             }
             GregGuiEvent::ToggleTheme => {
                 self.theme_washi_light = !self.theme_washi_light;
@@ -1938,23 +1931,38 @@ where
                 }).height(Pixels(38.0)).background_color(card_col).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
                 HStack::new(cx, move |cx| {
                     VStack::new(cx, move |cx| { Label::new(cx, "IN").font_size(10.0).color(txt_col); ChannelMeterView { telemetry: tel_in.clone(), is_output: false }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(card_col);
-                    VStack::new(cx, |cx| {
-                        if let Some(defs) = param_defs { param_grid(cx, defs); }
-                        else { HStack::new(cx, move |cx| { (m_fn)(cx); }).height(Pixels(96.0)).child_space(Pixels(10.0)).width(Stretch(1.0)).background_color(Color::rgb(32, 35, 42)); }
-                        Binding::new(cx, GregGuiData::advanced_open, move |cx, open| {
-                            let a_inner = a_fn.clone();
-                            if open.get(cx) {
-                                VStack::new(cx, move |cx| {
-                                    HStack::new(cx, move |cx| {
-                                        Label::new(cx, "Meter View").font_size(10.0).color(txt_col);
-                                        Element::new(cx).width(Stretch(1.0));
-                                        Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleMeterView), |cx| Label::new(cx, GregGuiData::meter_view_single.map(|o| if *o { "Single" } else { "Per-Ch" }))).right(Pixels(4.0));
-                                    }).height(Pixels(30.0)).background_color(Color::rgb(32, 35, 42)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0)).width(Stretch(1.0));
-                                    (a_inner)(cx);
-                                }).height(Pixels(200.0)).background_color(Color::rgb(28, 30, 35)).child_space(Pixels(10.0)).width(Stretch(1.0)).height(Stretch(1.0));
-                            }
-                        });
-                    }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(8.0));
+                    Binding::new(cx, GregGuiData::advanced_open, move |cx, open| {
+                        if open.get(cx) {
+                        let a_inner = a_fn.clone();
+                        // +ADV Full-Panel Overlay: replaces MAIN content area only
+                        VStack::new(cx, move |cx| {
+                            VStack::new(cx, move |cx| {
+                                Label::new(cx, "Circuit & Iron").font_size(11.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(8.0)).top(Pixels(4.0));
+                                (a_inner)(cx);
+                            }).height(Pixels(90.0)).background_color(Color::rgb(30, 32, 37)).child_space(Pixels(6.0)).width(Stretch(1.0));
+                            VStack::new(cx, move |cx| {
+                                Label::new(cx, "Oversampling & Timing").font_size(11.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(8.0)).top(Pixels(4.0));
+                                Label::new(cx, "Oversampling / Latency / Dry-Wet alignment").font_size(9.0).color(txt_col).left(Pixels(8.0));
+                            }).height(Pixels(60.0)).background_color(Color::rgb(30, 32, 37)).child_space(Pixels(4.0)).width(Stretch(1.0));
+                            VStack::new(cx, move |cx| {
+                                Label::new(cx, "Sidechain & Routing").font_size(11.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(8.0)).top(Pixels(4.0));
+                                Label::new(cx, "Sidechain HPF / Listen / Ext Key / Channel Setup").font_size(9.0).color(txt_col).left(Pixels(8.0));
+                            }).height(Pixels(60.0)).background_color(Color::rgb(30, 32, 37)).child_space(Pixels(4.0)).width(Stretch(1.0));
+                            HStack::new(cx, move |cx| {
+                                Label::new(cx, "Meter View").font_size(11.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(8.0));
+                                Element::new(cx).width(Stretch(1.0));
+                                Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleMeterView), |cx| Label::new(cx, GregGuiData::meter_view_single.map(|o| if *o { "Single" } else { "Per-Channel" }))).right(Pixels(8.0));
+                            }).height(Pixels(34.0)).background_color(Color::rgb(30, 32, 37)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0)).width(Stretch(1.0));
+                        }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(6.0)).background_color(Color::rgb(24, 26, 30));
+                    } else {
+                        let m_inner = m_fn.clone();
+                        // Normal MAIN view: param_grid or main_fn
+                        VStack::new(cx, |cx| {
+                            if let Some(defs) = param_defs { param_grid(cx, defs); }
+                            else { HStack::new(cx, move |cx| { (m_inner)(cx); }).height(Pixels(96.0)).child_space(Pixels(10.0)).width(Stretch(1.0)).background_color(Color::rgb(32, 35, 42)); }
+                        }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(8.0));
+                        }
+                    });
                     VStack::new(cx, move |cx| { Label::new(cx, "OUT").font_size(10.0).color(txt_col); ChannelMeterView { telemetry: tel_out.clone(), is_output: true }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(card_col);
                 }).height(Stretch(1.0));
                 // Universal Footer: PHASE correlation bar + GR meter + Yin-Yang toggle
