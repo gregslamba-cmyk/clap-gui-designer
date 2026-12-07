@@ -533,7 +533,7 @@ impl KnobSize {
     pub fn track_angle(self) -> (f32, f32) {
         // Returns (start_angle, end_angle) in degrees
         match self {
-            KnobSize::Large | KnobSize::Medium => (-135.0, 135.0), // 270° track
+            KnobSize::Large | KnobSize::Medium => (135.0, 405.0), // 270° track
             KnobSize::Small => (-100.0, 100.0),                   // 200° track
         }
     }
@@ -713,17 +713,7 @@ impl RotaryKnob {
             cx,
             ParamWidgetBase::build_view(params, params_to_param, move |cx, param_data| {
                 let display_value_lens = param_data.make_lens(|param| {
-                    let v = param.unmodulated_normalized_value();
-                    let v = if v.is_nan() || v.is_infinite() || !v.is_finite() { 0.0 } else { v };
-                    let mut s = format!("{:.2}", v);
-                    if s.contains('.') {
-                        s = s.trim_end_matches('0').to_owned();
-                        if s.ends_with('.') {
-                            s.pop();
-                            s.push_str(".0");
-                        }
-                    }
-                    s
+                    param.normalized_value_to_string(param.unmodulated_normalized_value(), true)
                 });
 
                 VStack::new(cx, |cx| {
@@ -1330,24 +1320,26 @@ impl EnumSwitch {
                         .color(Color::rgb(210, 215, 225))
                         .hoverable(false);
 
-                    // Middle band: flexible spacer so the graphic lives in the center.
-                    Label::new(cx, "")
+                    // Active value text centered INSIDE the hardware button box
+                    Label::new(cx, display_value_lens)
                         .height(Stretch(1.0))
+                        .width(Stretch(1.0))
+                        .left(Pixels(12.0))
+                        .font_size(10.0)
+                        .font_weight(FontWeightKeyword::Bold)
+                        .color(Color::rgb(245, 225, 175))
                         .hoverable(false);
 
-                    // Active value text (bottom band): centered amber, no overlap
-                    Label::new(cx, display_value_lens)
-                        .height(Pixels(18.0))
-                        .width(Stretch(1.0))
-                        .font_size(10.0)
-                        .color(Color::rgb(230, 185, 50))
+                    Label::new(cx, "")
+                        .height(Pixels(8.0))
                         .hoverable(false);
                 })
                 .height(Stretch(1.0))
-                .width(Stretch(1.0));
+                .width(Stretch(1.0))
+                .hoverable(false);
             }),
         )
-        .width(Pixels(94.0))
+        .width(Pixels(96.0))
         .height(Pixels(64.0))
     }
 }
@@ -1503,10 +1495,11 @@ impl DropdownSelect {
                     });
                 })
                 .height(Stretch(1.0))
-                .width(Stretch(1.0));
+                .width(Stretch(1.0))
+                .hoverable(false);
             }),
         )
-        .width(Pixels(94.0))
+        .width(Pixels(96.0))
         .height(Pixels(64.0))
     }
 }
