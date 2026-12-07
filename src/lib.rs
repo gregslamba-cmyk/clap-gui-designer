@@ -830,7 +830,7 @@ impl View for RotaryKnob {
         }
 
         // Calculate drawing area - center the knob in the widget bounds
-        let knob_diameter = self.size.diameter_px();
+        let knob_diameter = self.size.diameter_px().max(bounds.w.min(bounds.h) * 0.86);
         let knob_radius = knob_diameter / 2.0;
         let arc_radius = knob_radius * 0.85;
         let (start_angle_deg, end_angle_deg) = self.size.track_angle();
@@ -2072,7 +2072,13 @@ where
                         .border_radius(Pixels(3.0))
                         .color(Color::rgb(232, 236, 242))
                         .right(Pixels(12.0));
-                }).height(Pixels(38.0)).background_color(card_col).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
+                }).height(Pixels(38.0))
+                .background_color(if is_digital_vibe {
+                    Color::rgb(244, 241, 234) // Washi paper
+                } else {
+                    card_col
+                })
+                .child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
                 HStack::new(cx, move |cx| {
                     VStack::new(cx, move |cx| { Label::new(cx, "IN").font_size(10.0).color(txt_col); ChannelMeterView { telemetry: tel_in.clone(), is_output: false }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(card_col);
                     Binding::new(cx, GregGuiData::advanced_open, move |cx, open| {
@@ -2108,11 +2114,16 @@ where
                         }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(6.0)).background_color(Color::rgb(24, 26, 30));
                     } else {
                         let m_inner = m_fn.clone();
-                        // Normal MAIN view: param_grid or main_fn
-                        VStack::new(cx, |cx| {
-                            if let Some(defs) = param_defs { param_grid(cx, defs); }
-                            else { HStack::new(cx, move |cx| { (m_inner)(cx); }).height(Pixels(96.0)).child_space(Pixels(10.0)).width(Stretch(1.0)).background_color(Color::rgb(32, 35, 42)); }
-                        }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(8.0));
+                        // Normal MAIN view: param_grid or main_fn, con YinYangView in basso-destra per Digital-Vibe.
+                        ZStack::new(cx, move |cx| {
+                            VStack::new(cx, |cx| {
+                                if let Some(defs) = param_defs { param_grid(cx, defs); }
+                                else { HStack::new(cx, move |cx| { (m_inner)(cx); }).height(Pixels(96.0)).child_space(Pixels(10.0)).width(Stretch(1.0)).background_color(Color::rgb(32, 35, 42)); }
+                            }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(8.0));
+                            if is_digital_vibe {
+                                YinYangView.build(cx, |_| {}).width(Pixels(18.0)).height(Pixels(18.0)).right(Pixels(10.0)).bottom(Pixels(10.0));
+                            }
+                        }).width(Stretch(1.0)).height(Stretch(1.0));
                         // I/O drawer (lower drawer under MAIN, MAIN stays visible)
                         Binding::new(cx, GregGuiData::io_open, move |cx, io_open| {
                             if io_open.get(cx) {
@@ -2139,14 +2150,10 @@ where
                     });
                     VStack::new(cx, move |cx| { Label::new(cx, "OUT").font_size(10.0).color(txt_col); ChannelMeterView { telemetry: tel_out.clone(), is_output: true }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(card_col);
                 }).height(Stretch(1.0));
-                // Universal Footer: PHASE correlation bar + Yin-Yang toggle (Digital-Vibe only)
-// GR meter removed - shown exclusively on MAIN panel dedicated meters
+                // Universal Footer: PHASE correlation bar (Digital-Vibe Yin-Yang moved to MAIN panel bottom-right)
                 HStack::new(cx, move |cx| {
                     Label::new(cx, "PHASE").font_size(10.0).color(txt_col).left(Pixels(6.0));
                     PhaseCorrelationBarView { telemetry: tel_foot.clone() }.build(cx, |_| {}).width(Pixels(86.0)).height(Pixels(20.0)).left(Pixels(6.0));
-                    if is_digital_vibe {
-                        YinYangView.build(cx, |_| {}).width(Pixels(28.0)).height(Pixels(28.0)).right(Pixels(10.0));
-                    }
                 }).height(Pixels(34.0)).background_color(card_col).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
                 }).width(Stretch(1.0)).height(Stretch(1.0));
             }).background_color(bg_col);
@@ -2419,7 +2426,7 @@ impl View for DualKnob {
         if bounds.w <= 1.0 || bounds.h <= 1.0 {
             return;
         }
-        let knob_diameter = self.size.diameter_px();
+        let knob_diameter = self.size.diameter_px().max(bounds.w.min(bounds.h) * 0.86);
         let knob_radius = knob_diameter / 2.0;
         let arc_radius = knob_radius * 0.85;
         let (start_angle_deg, end_angle_deg) = self.size.track_angle();

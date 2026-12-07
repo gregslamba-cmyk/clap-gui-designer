@@ -500,10 +500,23 @@ impl View for PhaseCorrelationBarView {
     }
 }
 
-/// YinYangView – vettoriale Sumi-e / Kintsugi: cerchio diviso in due gocce
-/// (nero inchiostro / bianco avorio) con due piccoli cerchi contrapposti e
-/// sottili venature oro Kintsugi. Usato come toggle tema nel footer Digital-Vibe.
+/// YinYangView – piccolo sigillo minimale Sumi-e (16–18 px) senza i due
+/// cerchietti interni: solo la curva a S tra luce e ombra. Usato come toggle
+/// tema nell'angolo basso-destra del pannello MAIN dei plugin Digital-Vibe.
 pub struct YinYangView;
+
+impl YinYangView {
+    /// Costruisce una nuova YinYangView.
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl Default for YinYangView {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl View for YinYangView {
     fn element(&self) -> Option<&'static str> {
@@ -520,44 +533,34 @@ impl View for YinYangView {
         let cy0 = y + h / 2.0;
         let radius = (w.min(h) / 2.0).max(1.0);
 
-        // Cerchio esterno (contorno inchiostro)
-        let mut outer = Path::new();
-        outer.circle(cx0, cy0, radius);
-        canvas.fill_path(&outer, &Paint::color(VgColor::rgb(237, 234, 226)));
+        // Sfondo carta Washi (inchiostro chiaro)
+        let mut bg = Path::new();
+        bg.circle(cx0, cy0, radius);
+        canvas.fill_path(&bg, &Paint::color(VgColor::rgb(244, 241, 234)));
 
-        // Metà nera (goccia superiore)
-        let mut half = Path::new();
-        half.move_to(cx0, cy0 - radius);
-        half.arc(cx0, cy0, radius, -std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2, Solidity::Solid);
-        half.arc(cx0, cy0 + radius / 2.0, radius / 2.0, std::f32::consts::FRAC_PI_2, -std::f32::consts::FRAC_PI_2, Solidity::Solid);
-        half.arc(cx0, cy0 - radius / 2.0, radius / 2.0, std::f32::consts::FRAC_PI_2, -std::f32::consts::FRAC_PI_2, Solidity::Solid);
-        half.close();
-        canvas.fill_path(&half, &Paint::color(VgColor::rgb(20, 21, 24)));
+        // Curva a S Sumi-e: percorso che divide luce e ombra senza cerchi interni.
+        let mut s_curve = Path::new();
+        // Parte superiore: semicerchio destro bianco, sinistro nero
+        s_curve.move_to(cx0, cy0 - radius);
+        s_curve.arc(cx0, cy0, radius, -std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2, Solidity::Solid);
+        // Curva S centrale
+        s_curve.arc(cx0 - radius / 2.0, cy0, radius / 2.0, -std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2, Solidity::Solid);
+        s_curve.arc(cx0 + radius / 2.0, cy0, radius / 2.0, std::f32::consts::FRAC_PI_2, -std::f32::consts::FRAC_PI_2, Solidity::Solid);
+        s_curve.close();
 
-        // Cerchio bianco (in campo nero inferiore)
-        let mut dot_w = Path::new();
-        dot_w.circle(cx0, cy0 + radius / 2.0, radius / 6.0);
-        canvas.fill_path(&dot_w, &Paint::color(VgColor::rgb(237, 234, 226)));
+        // Riempie la metà sinistra (inchiostro)
+        canvas.fill_path(&s_curve, &Paint::color(VgColor::rgb(20, 21, 24)));
 
-        // Cerchio nero (in campo bianco superiore)
-        let mut dot_b = Path::new();
-        dot_b.circle(cx0, cy0 - radius / 2.0, radius / 6.0);
-        canvas.fill_path(&dot_b, &Paint::color(VgColor::rgb(20, 21, 24)));
-
-        // Venature Kintsugi oro (linee sottili)
-        let gold = VgColor::rgb(212, 175, 55);
-        let mut vein = Path::new();
-        vein.move_to(cx0 - radius * 0.7, cy0 + radius * 0.2);
-        vein.line_to(cx0 - radius * 0.2, cy0 + radius * 0.5);
-        canvas.stroke_path(&vein, &Paint::color(gold).with_line_width(0.6));
-        let mut vein2 = Path::new();
-        vein2.move_to(cx0 + radius * 0.3, cy0 - radius * 0.6);
-        vein2.line_to(cx0 + radius * 0.6, cy0 - radius * 0.1);
-        canvas.stroke_path(&vein2, &Paint::color(gold).with_line_width(0.6));
-
-        // Contorno esterno inchiostro
+        // Contorno esterno sottile inchiostro
         let mut ring = Path::new();
         ring.circle(cx0, cy0, radius);
-        canvas.stroke_path(&ring, &Paint::color(VgColor::rgb(20, 21, 24)).with_line_width(0.8));
+        canvas.stroke_path(&ring, &Paint::color(VgColor::rgb(60, 62, 68)).with_line_width(0.5));
+
+        // Piccolo accento Oro Kintsugi sul lato destro
+        let gold = VgColor::rgb(196, 155, 62);
+        let mut accent = Path::new();
+        accent.move_to(cx0 + radius * 0.85, cy0);
+        accent.line_to(cx0 + radius * 0.95, cy0);
+        canvas.stroke_path(&accent, &Paint::color(gold).with_line_width(0.8));
     }
 }
