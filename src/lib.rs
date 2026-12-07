@@ -17,12 +17,14 @@ pub mod materials;
 pub mod knobs;
 pub mod meters;
 pub mod patch_canvas;
+pub mod texture_skin;
 pub mod layout_ctx;
 pub mod layout_provider;
 pub mod primitives;
 
 pub use gui_tokens::{GuiTheme, ThemePalette};
 pub use editor::get_plugin_visual_style;
+pub use texture_skin::global_store;
 pub use materials::{draw_surface_material, SurfaceMaterial};
 pub use channel_column::channel_column;
 pub use preset_browser::PresetBrowser;
@@ -64,6 +66,11 @@ pub mod prelude {
         GainReductionBarView, ZenMinimalPeakMeter, linear_peak_to_db, format_db_readout,
     };
     pub use crate::primitives::fader::ConsoleChannelFader;
+    pub use crate::texture_skin::{
+        TextureStore, TextureKey, TexturedVuMeter, TexturedToggle, PushBankButton,
+        draw_textured_knob, draw_textured_vu_meter, draw_push_bank, normalized_to_knob_angle,
+        global_store, TexturedKnob, PanelBg,
+    };
 }
 
 /// Numero massimo di canali simultanei supportati nei meter multicanale SX/DX.

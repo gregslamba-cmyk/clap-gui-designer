@@ -9,3 +9,12 @@ nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git" }
 nih_plug_vizia = { git = "https://github.com/robbert-vdh/nih-plug.git" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+# Decodifica asset PNG embeddati (include_bytes!) a compile time; già presenti nel lock come
+# dipendenze transitive di femtovg, quindi il build resta offline.
+image = { version = "0.24", default-features = false, features = ["png"] }
+bytemuck = "1"
+imgref = "1"
+rgb = "0.8"
+# Usato solo per costruire un ImageId di fallback nell'estrema evenienza in cui
+# `create_image_empty` fallisca (già presente nel lock come transitive di femtovg).
+generational-arena = "0.2"
