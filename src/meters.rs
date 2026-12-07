@@ -253,40 +253,103 @@ impl View for AnalogVuMeter {
 
     fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
         let bounds = cx.bounds();
-        let n_ch = (self.telemetry.num_channels.load(Ordering::Relaxed) as usize)
-            .clamp(1, MAX_GUI_CHANNELS);
-        let gap = 2.0;
-        let bar_w = ((bounds.w - gap * (n_ch as f32 - 1.0)) / n_ch as f32).max(2.0);
+        if bounds.w <= 1.0 || bounds.h <= 1.0 {
+            return;
+        }
+        let (x, y, w, h) = (bounds.x, bounds.y, bounds.w, bounds.h);
+        let cx0 = x + w / 2.0;
+        let cy0 = y + h / 2.0;
+        let radius = (w.min(h) * 0.82).max(4.0);
 
-        for ch in 0..n_ch {
-            let bits = if self.is_output {
-                self.telemetry.out_peaks[ch].swap(0.0f32.to_bits(), Ordering::Relaxed)
+        // Peak del primo canale attivo (IN o OUT).
+        let bits = if self.is_output {
+            self.telemetry.out_peaks[0].swap(0.0f32.to_bits(), Ordering::Relaxed)
+        } else {
+            self.telemetry.in_peaks[0].swap(0.0f32.to_bits(), Ordering::Relaxed)
+        };
+        let peak = if f32::from_bits(bits).is_finite() { f32::from_bits(bits) } else { 0.0 };
+        let db = nih_plug::util::gain_to_db(peak.max(1e-6)).clamp(-24.0, 3.0);
+
+        // Scala VU: -20 .. +3 su arco da 135° (sinistra-basso) a 45° (destra-basso).
+        let vu = db.clamp(-20.0, 3.0);
+        let start_ang = 3.0 * std::f32::consts::PI / 4.0;
+        let end_ang = std::f32::consts::PI / 4.0;
+        let frac = (vu + 20.0) / 23.0;
+        let angle = start_ang + frac * (end_ang - start_ang);
+        let ang_zero = start_ang + (20.0 / 23.0) * (end_ang - start_ang);
+
+        // ---------- Sfondo quadrante crema caldo retroilluminato ----------
+        let mut bg = Path::new();
+        bg.circle(cx0, cy0, radius);
+        canvas.fill_path(&bg, &Paint::color(VgColor::rgb(242, 226, 198)));
+
+        // ---------- Bordo metallico ----------
+        let mut frame = Path::new();
+        frame.circle(cx0, cy0, radius);
+        canvas.stroke_path(&frame, &Paint::color(VgColor::rgb(110, 100, 90)).with_line_width(2.0));
+        let mut frame_in = Path::new();
+        frame_in.circle(cx0, cy0, radius * 0.94);
+        canvas.stroke_path(&frame_in, &Paint::color(VgColor::rgb(70, 64, 56)).with_line_width(1.0));
+
+        // ---------- Zona rossa oltre 0 VU (arco da 0 a +3) ----------
+        let mut red_zone = Path::new();
+        red_zone.arc(cx0, cy0, radius * 0.72, ang_zero, end_ang, Solidity::Solid);
+        canvas.stroke_path(
+            &red_zone,
+            &Paint::color(VgColor::rgb(225, 65, 55)).with_line_width(4.0),
+        );
+
+        // ---------- Tacche graduate: -20, -10, -5, 0, +3 ----------
+        let tick_vals: [f32; 5] = [-20.0, -10.0, -5.0, 0.0, 3.0];
+        for &v in tick_vals.iter() {
+            let fv = (v + 20.0) / 23.0;
+            let av = start_ang + fv * (end_ang - start_ang);
+            let r0 = radius * 0.70;
+            let r1 = radius * 0.84;
+            let col = if v >= 0.0 {
+                VgColor::rgb(225, 65, 55)
             } else {
-                self.telemetry.in_peaks[ch].swap(0.0f32.to_bits(), Ordering::Relaxed)
+                VgColor::rgb(130, 112, 90)
             };
-            let peak = if f32::from_bits(bits).is_finite() { f32::from_bits(bits) } else { 0.0 };
-            let db = nih_plug::util::gain_to_db(peak.max(1e-6)).clamp(-60.0, 0.0);
-            let norm = (db + 60.0) / 60.0;
+            let mut tick = Path::new();
+            tick.move_to(cx0 + r0 * av.cos(), cy0 + r0 * av.sin());
+            tick.line_to(cx0 + r1 * av.cos(), cy0 + r1 * av.sin());
+            canvas.stroke_path(&tick, &Paint::color(col).with_line_width(1.6));
+        }
 
-            let x = bounds.x + ch as f32 * (bar_w + gap);
-            let mut bg = Path::new();
-            bg.rect(x, bounds.y, bar_w, bounds.h);
-            canvas.fill_path(
-                &bg,
-                &Paint::color(nih_plug_vizia::vizia::vg::Color::rgb(16, 18, 22)),
-            );
+        // ---------- Riflesso vetro diagonale (alto-sinistra) ----------
+        let mut reflection = Path::new();
+        reflection.circle(cx0 - radius * 0.34, cy0 - radius * 0.34, radius * 0.26);
+        canvas.fill_path(
+            &reflection,
+            &Paint::color(VgColor::rgba(255, 255, 255, 55)),
+        );
 
-            let fill_h = bounds.h * norm;
-            let mut fg = Path::new();
-            fg.rect(x, bounds.y + (bounds.h - fill_h), bar_w, fill_h);
-            let col = if db > -3.0 {
-                nih_plug_vizia::vizia::vg::Color::rgb(225, 65, 55)
-            } else if db > -12.0 {
-                nih_plug_vizia::vizia::vg::Color::rgb(230, 185, 50)
-            } else {
-                nih_plug_vizia::vizia::vg::Color::rgb(46, 185, 95)
-            };
-            canvas.fill_path(&fg, &Paint::color(col));
+        // ---------- Ago ambra ----------
+        let r_inner = radius * 0.10;
+        let r_outer = radius * 0.68;
+        let ix = cx0 + r_inner * angle.cos();
+        let iy = cy0 + r_inner * angle.sin();
+        let ox = cx0 + r_outer * angle.cos();
+        let oy = cy0 + r_outer * angle.sin();
+        let mut needle = Path::new();
+        needle.move_to(ix, iy);
+        needle.line_to(ox, oy);
+        canvas.stroke_path(
+            &needle,
+            &Paint::color(VgColor::rgb(229, 169, 59)).with_line_width(3.0),
+        );
+
+        // Mozzo centrale scuro.
+        let mut hub = Path::new();
+        hub.circle(cx0, cy0, radius * 0.07);
+        canvas.fill_path(&hub, &Paint::color(VgColor::rgb(60, 52, 44)));
+
+        // LED peak se oltre +3 VU.
+        if db > 2.5 {
+            let mut led = Path::new();
+            led.circle(cx0 + radius * 0.62, cy0 - radius * 0.62, radius * 0.08);
+            canvas.fill_path(&led, &Paint::color(VgColor::rgb(225, 65, 55)));
         }
     }
 }

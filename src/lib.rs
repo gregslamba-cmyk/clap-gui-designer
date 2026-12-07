@@ -822,7 +822,7 @@ impl View for RotaryKnob {
         // Calculate drawing area - center the knob in the widget bounds
         let knob_diameter = self.size.diameter_px().max(bounds.w.min(bounds.h) * 0.86);
         let knob_radius = knob_diameter / 2.0;
-        let arc_radius = knob_radius * 0.85;
+        let _arc_radius = knob_radius * 0.85;
         let (start_angle_deg, end_angle_deg) = self.size.track_angle();
         let start_angle = start_angle_deg.to_radians();
         let end_angle = end_angle_deg.to_radians();
@@ -843,129 +843,98 @@ impl View for RotaryKnob {
         // Colore d'accento per corona e arco valore: ambra Analog-Vibe (colours::ACCENT)
         let accent = Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]);
 
-        // ========================================================================
-        // ZenMinimalRing: solo anello 1.5px + puntino posizione (design minimale)
-        // ========================================================================
         if self.style == KnobStyle::ZenMinimalRing {
-            let red = ZEN_MINIMAL_RED_DARK;
+            let red = zen_minimal_red(crate::GuiTheme::ZenMinimalSumiDark);
             let mut ring = Path::new();
             ring.arc(center_x, center_y, knob_radius, start_angle, end_angle, Solidity::Solid);
             canvas.stroke_path(
                 &ring,
-                &Paint::color(
-                    nih_plug_vizia::vizia::vg::Color::rgb(red[0], red[1], red[2])
-                ).with_line_width(1.5),
+                &Paint::color(nih_plug_vizia::vizia::vg::Color::rgb(red[0], red[1], red[2])).with_line_width(1.5),
             );
-            let indicator_radius = 2.0;
             let dot_r = knob_radius * 0.85;
             let dot_x = center_x + dot_r * angle.cos();
             let dot_y = center_y + dot_r * angle.sin();
             let mut dot = Path::new();
-            dot.circle(dot_x, dot_y, indicator_radius);
+            dot.circle(dot_x, dot_y, 2.0);
             canvas.fill_path(
                 &dot,
-                &Paint::color(
-                    nih_plug_vizia::vizia::vg::Color::rgb(red[0], red[1], red[2])
-                ),
+                &Paint::color(nih_plug_vizia::vizia::vg::Color::rgb(red[0], red[1], red[2])),
             );
             return;
         }
 
-        // ========================================================================
-        // 1. Ombra portata morbida: radial_gradient nero semitrasparente, +3px, +4px
-        // ========================================================================
-        let shadow_cx = center_x + 3.0;
-        let shadow_cy = center_y + 4.0;
+        // Ombra portata morbida.
+        let shadow_cx = center_x + 2.0;
+        let shadow_cy = center_y + 3.0;
         let mut shadow = Path::new();
         shadow.circle(shadow_cx, shadow_cy, knob_radius * 1.02);
         canvas.fill_path(
             &shadow,
-            &Paint::radial_gradient(
-                shadow_cx,
-                shadow_cy,
-                0.0,
-                knob_radius * 1.15,
-                Color::rgba(0, 0, 0, 140).into(),
-                Color::rgba(0, 0, 0, 0).into(),
-            ),
+            &Paint::radial_gradient(shadow_cx, shadow_cy, 0.0, knob_radius * 1.12,
+                Color::rgba(0, 0, 0, 120).into(), Color::rgba(0, 0, 0, 0).into()),
         );
 
-        // ========================================================================
-        // 2. Corpo manopola 3D: linear_gradient diagonale alto-sinistra (78,84,96)
-        //    -> basso-destra (22,24,29), bordo metallico lucido 1.2px,
-        //    calotta centrale incassata radial_gradient
-        // ========================================================================
-        // Corpo con gradiente lineare diagonale
+        // Corpo per stile.
+        let (ct, cb) = match self.style {
+            KnobStyle::ClassicChickenHead => (Color::rgb(30, 26, 24), Color::rgb(16, 14, 13)),
+            KnobStyle::BakeliteSkirted => (Color::rgb(34, 30, 26), Color::rgb(18, 16, 14)),
+            KnobStyle::FlutedConsole => (Color::rgb(44, 50, 56), Color::rgb(26, 30, 34)),
+            KnobStyle::ModernRingArc => (Color::rgb(38, 44, 50), Color::rgb(20, 24, 28)),
+            _ => (Color::rgb(78, 84, 96), Color::rgb(22, 24, 29)),
+        };
         let mut body = Path::new();
         body.circle(center_x, center_y, knob_radius * 0.94);
-        canvas.fill_path(
-            &body,
-            &Paint::linear_gradient(
-                center_x - knob_radius * 0.94,
-                center_y - knob_radius * 0.94,
-                center_x + knob_radius * 0.94,
-                center_y + knob_radius * 0.94,
-                Color::rgb(78, 84, 96).into(),
-                Color::rgb(22, 24, 29).into(),
-            ),
-        );
+        canvas.fill_path(&body, &Paint::linear_gradient(
+            center_x - knob_radius * 0.94, center_y - knob_radius * 0.94,
+            center_x + knob_radius * 0.94, center_y + knob_radius * 0.94,
+            ct.into(), cb.into()));
 
-        // Bordo esterno metallico lucido (1.2px)
+        // Bordo metallico per stile.
+        let bc = match self.style {
+            KnobStyle::ClassicChickenHead => Color::rgb(110, 100, 90),
+            KnobStyle::BakeliteSkirted => Color::rgb(130, 116, 100),
+            KnobStyle::FlutedConsole => Color::rgb(110, 122, 134),
+            KnobStyle::ModernRingArc => Color::rgb(80, 90, 102),
+            _ => Color::rgb(140, 150, 165),
+        };
         let mut border = Path::new();
-        border.circle(center_x, center_y, knob_radius * 0.92);
-        canvas.stroke_path(
-            &border,
-            &Paint::color(Color::rgb(140, 150, 165).into()).with_line_width(1.2),
-        );
+        border.circle(center_x, center_y, knob_radius * 0.91);
+        canvas.stroke_path(&border, &Paint::color(bc.into()).with_line_width(1.2));
 
-        // Calotta centrale incassata (radial_gradient)
-        let mut cap = Path::new();
-        cap.circle(center_x, center_y, knob_radius * 0.52);
-        canvas.fill_path(
-            &cap,
-            &Paint::radial_gradient(
-                center_x - knob_radius * 0.08,
-                center_y - knob_radius * 0.08,
-                0.0,
-                knob_radius * 0.52,
-                Color::rgb(60, 65, 75).into(),
-                Color::rgb(15, 17, 22).into(),
-            ),
-        );
-
-        // ========================================================================
-        // 3. Corona graduata esterna: 11 tacche radiali nitide + arco di valore
-        //    (stroke_width 2.5, ambra/oro) da start_angle ad angle
-        // ========================================================================
+        // Corona godronata per stile.
+        let (ticks, tc) = match self.style {
+            KnobStyle::ClassicChickenHead => (16, Color::rgb(90, 78, 70)),
+            KnobStyle::BakeliteSkirted => (12, Color::rgb(100, 86, 74)),
+            KnobStyle::FlutedConsole => (11, Color::rgb(130, 144, 156)),
+            KnobStyle::ModernRingArc => (20, Color::rgb(110, 124, 136)),
+            _ => (11, Color::rgb(100, 108, 118)),
+        };
         let mut crown_path = Path::new();
-        let ticks: i32 = 11;
         for i in 0..=ticks {
             let frac = i as f32 / ticks as f32;
             let a = start_angle + (end_angle - start_angle) * frac;
-            let r0 = knob_radius * 0.86;
-            let r1 = knob_radius * 0.99;
+            let r0 = knob_radius * 0.82;
+            let r1 = knob_radius * 0.97;
             crown_path.move_to(center_x + r0 * a.cos(), center_y + r0 * a.sin());
             crown_path.line_to(center_x + r1 * a.cos(), center_y + r1 * a.sin());
         }
-        canvas.stroke_path(
-            &crown_path,
-            &Paint::color(accent.into()).with_line_width(1.5),
-        );
+        canvas.stroke_path(&crown_path, &Paint::color(tc.into()).with_line_width(1.3));
 
-        // Arco di valore da start_angle ad angle
+        // Arco valore.
         let mut value_arc = Path::new();
-        value_arc.arc(center_x, center_y, arc_radius * 0.92, start_angle, angle, Solidity::Solid);
-        canvas.stroke_path(
-            &value_arc,
-            &Paint::color(accent.into()).with_line_width(2.5),
-        );
+        value_arc.arc(center_x, center_y, knob_radius * 0.88, start_angle, angle, Solidity::Solid);
+        canvas.stroke_path(&value_arc, &Paint::color(accent.into()).with_line_width(2.5));
 
-        // ========================================================================
-        // 4. Lancetta indicatrice rotante (angle): 35% -> 92% del raggio,
-        //    linea nitida alto contrasto (245,247,250), stroke_width 2.5
-        // ========================================================================
-        let r_inner = knob_radius * 0.35;
-        let r_outer = knob_radius * 0.92;
+        // Calotta centrale.
+        let mut cap = Path::new();
+        cap.circle(center_x, center_y, knob_radius * 0.52);
+        canvas.fill_path(&cap, &Paint::radial_gradient(
+            center_x - knob_radius * 0.08, center_y - knob_radius * 0.08, 0.0, knob_radius * 0.52,
+            Color::rgb(50, 54, 62).into(), Color::rgb(14, 16, 20).into()));
+
+        // Puntatore nitido.
+        let r_inner = knob_radius * 0.32;
+        let r_outer = knob_radius * 0.88;
         let ix = center_x + r_inner * angle.cos();
         let iy = center_y + r_inner * angle.sin();
         let ox = center_x + r_outer * angle.cos();
@@ -973,10 +942,7 @@ impl View for RotaryKnob {
         let mut needle = Path::new();
         needle.move_to(ix, iy);
         needle.line_to(ox, oy);
-        canvas.stroke_path(
-            &needle,
-            &Paint::color(Color::rgb(245, 247, 250).into()).with_line_width(2.5),
-        );
+        canvas.stroke_path(&needle, &Paint::color(Color::rgb(245, 247, 250).into()).with_line_width(2.5));
     }
 }
 
@@ -1172,21 +1138,23 @@ impl ToggleSwitch {
                         .color(Color::rgb(210, 215, 225))
                         .hoverable(false);
 
-                    // Middle band: flexible spacer so the graphic lives in the center.
-                    Label::new(cx, "")
-                        .height(Stretch(1.0))
-                        .hoverable(false);
-
-                    // State label (bottom band): ON or OFF, centered amber, no overlap
+                    // Middle band: active value centered INSIDE the switch box,
+                    // to the right of the LED.
                     Label::new(cx, display_value_lens)
                         .height(Pixels(18.0))
-                        .width(Stretch(1.0))
+                        .left(Pixels(20.0))
+                        .width(Pixels(34.0))
                         .font_size(10.0)
                         .color(Color::rgb(230, 185, 50))
                         .hoverable(false);
+
+                    Label::new(cx, "")
+                        .height(Stretch(1.0))
+                        .hoverable(false);
                 })
                 .height(Stretch(1.0))
-                .width(Stretch(1.0));
+                .width(Stretch(1.0))
+                .hoverable(false);
             }),
         )
         .width(Pixels(80.0))
@@ -1963,7 +1931,6 @@ where
             let txt_col = Color::rgb(palette.text_primary[0], palette.text_primary[1], palette.text_primary[2]);
             let acc_col = Color::rgb(palette.accent_primary[0], palette.accent_primary[1], palette.accent_primary[2]);
             let tel_out = telemetry.clone();
-            let tel_in = telemetry.clone();
             let tel_foot = telemetry.clone();
             let m_fn = main_fn.clone();
             let a_fn = adv_fn.clone();
@@ -2073,7 +2040,6 @@ where
                 })
                 .child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
                 HStack::new(cx, move |cx| {
-                    VStack::new(cx, move |cx| { Label::new(cx, "IN").font_size(10.0).color(txt_col); ChannelMeterView { telemetry: tel_in.clone(), is_output: false }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(card_col);
                     Binding::new(cx, GregGuiData::advanced_open, move |cx, open| {
                         if open.get(cx) {
                         let a_inner = a_fn.clone();
@@ -2443,7 +2409,7 @@ impl View for DualKnob {
         }
         let knob_diameter = self.size.diameter_px().max(bounds.w.min(bounds.h) * 0.86);
         let knob_radius = knob_diameter / 2.0;
-        let arc_radius = knob_radius * 0.85;
+        let _arc_radius = knob_radius * 0.85;
         let (start_angle_deg, end_angle_deg) = self.size.track_angle();
         let start_angle = start_angle_deg.to_radians();
         let end_angle = end_angle_deg.to_radians();
@@ -2467,9 +2433,9 @@ impl View for DualKnob {
         path.arc(center_x, center_y, knob_radius, start_angle, end_angle, Solidity::Solid);
         canvas.stroke_path(&path, &Paint::color(Color::rgb(colours::BORDER[0], colours::BORDER[1], colours::BORDER[2]).into()));
         let mut path = Path::new();
-        path.arc(center_x, center_y, arc_radius, start_angle, primary_angle, Solidity::Solid);
+        path.arc(center_x, center_y, _arc_radius, start_angle, primary_angle, Solidity::Solid);
         canvas.stroke_path(&path, &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()));
-        let inner_radius = arc_radius * 0.5;
+        let inner_radius = _arc_radius * 0.5;
         let mut path = Path::new();
         path.arc(center_x, center_y, inner_radius, 0.0, std::f32::consts::PI * 2.0, Solidity::Solid);
         canvas.fill_path(&path, &Paint::color(Color::rgb(colours::SECONDARY[0], colours::SECONDARY[1], colours::SECONDARY[2]).into()));
@@ -2487,7 +2453,7 @@ impl View for DualKnob {
         path.move_to(center_x + tick_start * tick_angle.cos(), center_y + tick_start * tick_angle.sin());
         path.line_to(center_x + tick_end * tick_angle.cos(), center_y + tick_end * tick_angle.sin());
         canvas.stroke_path(&path, &Paint::color(Color::rgb(91, 127, 166).into()));
-        let indicator_len = arc_radius * 0.6;
+        let indicator_len = _arc_radius * 0.6;
         let ix = center_x + indicator_len * primary_angle.cos();
         let iy = center_y + indicator_len * primary_angle.sin();
         let mut path = Path::new();
