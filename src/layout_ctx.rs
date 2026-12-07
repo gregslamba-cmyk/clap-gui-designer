@@ -106,6 +106,40 @@ impl LayoutCtx {
                 Button::new(cx, |cx| cx.emit(GregGuiEvent::PresetNext), |cx| Label::new(cx, ">")).right(Pixels(4.0));
                 Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleAdvanced), |cx| Label::new(cx, "+ ADV")).right(Pixels(12.0));
             }).height(Pixels(38.0)).background_color(Color::rgb(32, 35, 42)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
+
+            // ---- Channel tabs `[ 1 | 2 ... | 8 ]` (topbar) ----
+            // Visible only when num_channels >= 2; hidden on mono (0 px). Synced with Link Mode in +ADV.
+            {
+                let num_channels = self.telemetry.num_channels.load(std::sync::atomic::Ordering::Relaxed) as usize;
+                if num_channels >= 2 {
+                    const CH_LABELS: [&str; 8] = ["1 L", "2 R", "3 C", "4 LFE", "5 Ls", "6 Rs", "7 Lrs", "8 Rrs"];
+                    let sel = self.telemetry.active_channel.load(std::sync::atomic::Ordering::Relaxed) as usize;
+                    HStack::new(cx, |cx| {
+                        for (ch_idx, lbl) in CH_LABELS.iter().enumerate() {
+                            let lbl: &str = lbl;
+                            let visible = ch_idx < num_channels;
+                            let is_selected = ch_idx == sel;
+                            let mut btn = Button::new(
+                                cx,
+                                move |cx| cx.emit(GregGuiEvent::SelectChannel(ch_idx)),
+                                move |cx| Label::new(cx, lbl),
+                            );
+                            if is_selected {
+                                btn = btn.background_color(Color::rgb(46, 55, 61));
+                            }
+                            if visible {
+                                btn = btn.right(Pixels(2.0));
+                            }
+                        }
+                        Label::new(cx, "").width(Stretch(1.0));
+                    })
+                    .height(Pixels(38.0))
+                    .background_color(Color::rgb(32, 35, 42))
+                    .child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
+                } else {
+                    Label::new(cx, "").height(Pixels(0.0)).width(Stretch(1.0));
+                }
+            }
         })
         .height(Pixels(38.0)).width(Stretch(1.0)).background_color(Color::rgb(32, 35, 42)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0))
     }

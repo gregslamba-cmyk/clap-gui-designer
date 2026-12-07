@@ -34,6 +34,7 @@ pub use meters::PhaseCorrelationBarView;
 use nih_plug::prelude::*;
 use nih_plug_vizia::vizia::prelude::*;
 use nih_plug_vizia::vizia::vg::{Paint, Path};
+use crate::meters::YinYangView;
 use nih_plug_vizia::vizia::vg::Solidity;
 use nih_plug_vizia::widgets::*;
 use nih_plug_vizia::widgets::param_base::ParamWidgetBase;
@@ -336,6 +337,12 @@ pub struct GregGuiData {
     pub meter_view_single: bool,
     /// `Spectrum Analyzer` toggle in the +ADV panel: `true` = ON, `false` = OFF (default).
     pub spectrum_analyzer: bool,
+    /// `I/O` drawer open (lower drawer under MAIN, MAIN stays visible). Shows I/O routing.
+    pub io_open: bool,
+    /// Currently selected channel tab in the multichannel selector (0-based).
+    pub selected_channel: usize,
+    /// `Link Mode` in +ADV: `false` = Ganged Params (default), `true` = Independent Sidechain Link.
+    pub link_mode_independent: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -362,8 +369,14 @@ pub enum GregGuiEvent {
     PresetPrev,
     /// Select next preset.
     PresetNext,
+    /// Toggle the `I/O` drawer (lower drawer under MAIN).
+    ToggleIo,
+    /// Select channel tab `ch` (0-based) in the multichannel selector.
+    SelectChannel(usize),
     /// Save current state as a named preset (text payload in `event.data` string).
     SavePreset(String),
+    /// Toggle Link Mode (Ganged Params / Independent Sidechain Link).
+    ToggleLinkMode,
 }
 
 impl Model for GregGuiData {
@@ -418,6 +431,15 @@ impl Model for GregGuiData {
             }
             GregGuiEvent::ToggleSpectrum => {
                 self.spectrum_analyzer = !self.spectrum_analyzer;
+            }
+            GregGuiEvent::ToggleIo => {
+                self.io_open = !self.io_open;
+            }
+            GregGuiEvent::SelectChannel(ref ch) => {
+                self.selected_channel = (*ch).min(MAX_GUI_CHANNELS.saturating_sub(1));
+            }
+            GregGuiEvent::ToggleLinkMode => {
+                self.link_mode_independent = !self.link_mode_independent;
             }
             GregGuiEvent::SavePreset(ref name) => {
                 let _ = self.save_preset(name);
@@ -803,7 +825,7 @@ impl View for RotaryKnob {
 
     fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
         let bounds = cx.bounds();
-        if bounds.w == 0.0 || bounds.h == 0.0 {
+        if bounds.w <= 1.0 || bounds.h <= 1.0 {
             return;
         }
 
@@ -1218,7 +1240,7 @@ impl View for ToggleSwitch {
 
     fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
         let bounds = cx.bounds();
-        if bounds.w == 0.0 || bounds.h == 0.0 {
+        if bounds.w <= 1.0 || bounds.h <= 1.0 {
             return;
         }
         let normalized = self.param_base.unmodulated_normalized_value();
@@ -1348,7 +1370,7 @@ impl View for EnumSwitch {
 
     fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
         let bounds = cx.bounds();
-        if bounds.w == 0.0 || bounds.h == 0.0 {
+        if bounds.w <= 1.0 || bounds.h <= 1.0 {
             return;
         }
 
@@ -1551,7 +1573,7 @@ struct MaterialBackdropView { palette: ThemePalette, material: SurfaceMaterial }
 impl View for MaterialBackdropView {
     fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
         let b = cx.bounds();
-        if b.w > 0.0 && b.h > 0.0 {
+        if b.w > 1.0 && b.h > 1.0 {
             draw_surface_material(canvas, b.x, b.y, b.w, b.h, self.palette, self.material, 0.0);
         }
     }
@@ -1735,12 +1757,15 @@ pub fn create_fallback_editor(
             theme_washi_light: false,
             meter_view_single: true,
             spectrum_analyzer: false,
+            io_open: false,
+            selected_channel: 0,
+            link_mode_independent: false,
         }
         .build(cx);
 
         let tel_out = telemetry_clone.clone();
         let tel_in = telemetry_clone.clone();
-        let tel_foot = telemetry_clone.clone();
+        let _tel_foot = telemetry_clone.clone();
 
         VStack::new(cx, move |cx| {
             HStack::new(cx, |cx| {
@@ -1799,11 +1824,6 @@ pub fn create_fallback_editor(
                 Label::new(cx, "PHASE").font_size(10.0).color(Color::rgb(175, 180, 190)).left(Pixels(12.0));
                 Element::new(cx).width(Stretch(1.0));
                 Element::new(cx).width(Stretch(1.0));
-                if tel_foot.show_gr_meter.load(Ordering::Relaxed) {
-                    Label::new(cx, "GR").font_size(10.0).color(Color::rgb(175, 180, 190)).right(Pixels(4.0));
-                    GainReductionBarView { telemetry: tel_foot.clone() }.build(cx, |_| {}).width(Pixels(120.0)).height(Pixels(14.0)).right(Pixels(4.0));
-                    Label::new(cx, "-0.0 dB").font_size(10.0).color(Color::rgb(229, 122, 59)).right(Pixels(12.0));
-                }
             })
             .height(Pixels(34.0)).background_color(Color::rgb(24, 26, 30))
             .child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
@@ -1894,6 +1914,9 @@ where
                 theme_washi_light: is_washi_light,
                 meter_view_single: true,
                 spectrum_analyzer: false,
+                io_open: false,
+                selected_channel: 0,
+                link_mode_independent: false,
             }
             .build(cx);
             let is_digital_vibe = matches!(theme, GuiTheme::ZenMinimalSumiDark | GuiTheme::ZenMinimalWashiLight);
@@ -1916,6 +1939,9 @@ where
                     // A/B Compare buttons
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::AbSlot(0)), |cx| Label::new(cx, "A")).right(Pixels(4.0));
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::AbSlot(1)), |cx| Label::new(cx, "B")).right(Pixels(4.0));
+                    // I/O button (lower drawer under MAIN)
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleIo), |cx| Label::new(cx, "I/O")).right(Pixels(8.0));
+
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::AbRecall(0)), |cx| Label::new(cx, "<A")).right(Pixels(4.0));
                     Button::new(cx, |cx| cx.emit(GregGuiEvent::AbRecall(1)), |cx| Label::new(cx, "<B")).right(Pixels(4.0));
                     // Copy / Paste
@@ -1953,6 +1979,14 @@ where
                                 Element::new(cx).width(Stretch(1.0));
                                 Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleMeterView), |cx| Label::new(cx, GregGuiData::meter_view_single.map(|o| if *o { "Single" } else { "Per-Channel" }))).right(Pixels(8.0));
                             }).height(Pixels(34.0)).background_color(Color::rgb(30, 32, 37)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0)).width(Stretch(1.0));
+                            HStack::new(cx, move |cx| {
+                                Label::new(cx, "Link Mode").font_size(11.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(8.0));
+                                Element::new(cx).width(Stretch(1.0));
+                                Binding::new(cx, GregGuiData::link_mode_independent, move |cx, lm| {
+                                    let label = if lm.get(cx) { "Independent Sidechain Link" } else { "Ganged Params" };
+                                    Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleLinkMode), |cx| Label::new(cx, label)).right(Pixels(8.0));
+                                });
+                            }).height(Pixels(34.0)).background_color(Color::rgb(30, 32, 37)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0)).width(Stretch(1.0));
                         }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(6.0)).background_color(Color::rgb(24, 26, 30));
                     } else {
                         let m_inner = m_fn.clone();
@@ -1961,22 +1995,39 @@ where
                             if let Some(defs) = param_defs { param_grid(cx, defs); }
                             else { HStack::new(cx, move |cx| { (m_inner)(cx); }).height(Pixels(96.0)).child_space(Pixels(10.0)).width(Stretch(1.0)).background_color(Color::rgb(32, 35, 42)); }
                         }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(8.0));
+                        // I/O drawer (lower drawer under MAIN, MAIN stays visible)
+                        Binding::new(cx, GregGuiData::io_open, move |cx, io_open| {
+                            if io_open.get(cx) {
+                                VStack::new(cx, move |cx| {
+                                    Label::new(cx, "I/O Routing").font_size(10.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(8.0)).top(Pixels(4.0));
+                                    HStack::new(cx, |cx| {
+                                        Label::new(cx, "Active Channels: Auto (Host)").font_size(9.0).color(txt_col).left(Pixels(8.0));
+                                        Element::new(cx).width(Stretch(1.0));
+                                        Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleIo), |cx| Label::new(cx, "Close")).right(Pixels(8.0));
+                                    }).height(Pixels(30.0)).background_color(Color::rgb(30, 32, 37));
+                                    // Routing presets matrix
+                                    HStack::new(cx, move |cx| {
+                                        Label::new(cx, "Presets:").font_size(9.0).color(txt_col).left(Pixels(8.0));
+                                        Button::new(cx, |_cx| {}, |cx| Label::new(cx, "1:1 Straight")).right(Pixels(4.0));
+                                        Button::new(cx, |_cx| {}, |cx| Label::new(cx, "Swap L/R")).right(Pixels(4.0));
+                                        Button::new(cx, |_cx| {}, |cx| Label::new(cx, "Mid/Side")).right(Pixels(4.0));
+                                        Button::new(cx, |_cx| {}, |cx| Label::new(cx, "Mono Sum")).right(Pixels(4.0));
+                                        Button::new(cx, |_cx| {}, |cx| Label::new(cx, "Isolate LFE")).right(Pixels(4.0));
+                                    }).height(Pixels(28.0)).background_color(Color::rgb(24, 26, 30));
+                                }).width(Stretch(1.0)).height(Pixels(80.0)).background_color(Color::rgb(24, 26, 30)).child_space(Pixels(4.0));
+                            }
+                        });
                         }
                     });
                     VStack::new(cx, move |cx| { Label::new(cx, "OUT").font_size(10.0).color(txt_col); ChannelMeterView { telemetry: tel_out.clone(), is_output: true }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(card_col);
                 }).height(Stretch(1.0));
-                // Universal Footer: PHASE correlation bar + GR meter + Yin-Yang toggle
+                // Universal Footer: PHASE correlation bar + Yin-Yang toggle (Digital-Vibe only)
+// GR meter removed - shown exclusively on MAIN panel dedicated meters
                 HStack::new(cx, move |cx| {
                     Label::new(cx, "PHASE").font_size(10.0).color(txt_col).left(Pixels(6.0));
                     PhaseCorrelationBarView { telemetry: tel_foot.clone() }.build(cx, |_| {}).width(Pixels(86.0)).height(Pixels(20.0)).left(Pixels(6.0));
-                    Label::new(cx, "+0.00").font_size(10.0).color(txt_col).left(Pixels(6.0));
-                    if tel_foot.show_gr_meter.load(Ordering::Relaxed) {
-                        Label::new(cx, "GR").font_size(10.0).color(txt_col).left(Pixels(8.0));
-                        GainReductionBarView { telemetry: tel_foot.clone() }.build(cx, |_| {}).width(Pixels(100.0)).height(Pixels(14.0)).left(Pixels(8.0));
-                        Label::new(cx, "-0.0 dB").font_size(10.0).color(Color::rgb(229, 122, 59)).left(Pixels(8.0));
-                    }
                     if is_digital_vibe {
-                        Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleTheme), |cx| Label::new(cx, "☯")).right(Pixels(10.0));
+                        YinYangView.build(cx, |_| {}).width(Pixels(28.0)).height(Pixels(28.0)).right(Pixels(10.0));
                     }
                 }).height(Pixels(34.0)).background_color(card_col).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
                 }).width(Stretch(1.0)).height(Stretch(1.0));
@@ -2247,7 +2298,7 @@ impl View for DualKnob {
 
     fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
         let bounds = cx.bounds();
-        if bounds.w == 0.0 || bounds.h == 0.0 {
+        if bounds.w <= 1.0 || bounds.h <= 1.0 {
             return;
         }
         let knob_diameter = self.size.diameter_px();
@@ -2477,6 +2528,9 @@ mod tests {
             theme_washi_light: false,
             meter_view_single: true,
             spectrum_analyzer: false,
+            io_open: false,
+            selected_channel: 0,
+            link_mode_independent: false,
         };
 
         // write_clipboard should return error
@@ -2523,6 +2577,9 @@ mod tests {
             theme_washi_light: false,
             meter_view_single: true,
             spectrum_analyzer: false,
+            io_open: false,
+            selected_channel: 0,
+            link_mode_independent: false,
         };
 
         // Write clipboard

@@ -48,8 +48,8 @@ pub fn zen_minimal_peak_meter_corners(
 /// Wa Peak meter for ZenMinimal themes: background fill, opposed corner brackets
 /// (`⌜` and `⌟`) drawn as thin ink strokes, and a peak fill bar.
 pub struct ZenMinimalPeakMeter {
-    telemetry: Arc<GuiTelemetry>,
-    is_output: bool,
+    pub telemetry: Arc<GuiTelemetry>,
+    pub is_output: bool,
 }
 
 impl View for ZenMinimalPeakMeter {
@@ -143,8 +143,8 @@ mod tests {
 
 /// Channel meter view for channel telemetry peaks/in-points.
 pub struct ChannelMeterView {
-    telemetry: Arc<GuiTelemetry>,
-    is_output: bool,
+    pub telemetry: Arc<GuiTelemetry>,
+    pub is_output: bool,
 }
 
 impl View for ChannelMeterView {
@@ -194,7 +194,7 @@ impl View for ChannelMeterView {
 
 /// Dedicated Gain Reduction bar view (amber #E57A3B, 0 dB → -24 dB).
 pub struct GainReductionBarView {
-    telemetry: Arc<GuiTelemetry>,
+    pub telemetry: Arc<GuiTelemetry>,
 }
 
 impl View for GainReductionBarView {
@@ -242,8 +242,8 @@ impl View for GainReductionBarView {
 
 /// AnalogVuMeter – ballistic needle, retroilluminated scale, diagonal glass reflection, LED peak +3 VU.
 pub struct AnalogVuMeter {
-    telemetry: Arc<GuiTelemetry>,
-    is_output: bool,
+    pub telemetry: Arc<GuiTelemetry>,
+    pub is_output: bool,
 }
 
 impl View for AnalogVuMeter {
@@ -293,7 +293,7 @@ impl View for AnalogVuMeter {
 
 /// Tube glow window – thermionic valve with internal filament and warm amber glow reacting to saturation telemetry.
 pub struct TubeGlowWindow {
-    telemetry: Arc<GuiTelemetry>,
+    pub telemetry: Arc<GuiTelemetry>,
 }
 
 impl View for TubeGlowWindow {
@@ -398,5 +398,67 @@ impl View for PhaseCorrelationBarView {
                 &Paint::color(VgColor::rgb(120, 125, 135)).with_line_width(1.0),
             );
         }
+    }
+}
+
+/// YinYangView – vettoriale Sumi-e / Kintsugi: cerchio diviso in due gocce
+/// (nero inchiostro / bianco avorio) con due piccoli cerchi contrapposti e
+/// sottili venature oro Kintsugi. Usato come toggle tema nel footer Digital-Vibe.
+pub struct YinYangView;
+
+impl View for YinYangView {
+    fn element(&self) -> Option<&'static str> {
+        Some("yin-yang-view")
+    }
+
+    fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
+        let bounds = cx.bounds();
+        if bounds.w <= 1.0 || bounds.h <= 1.0 {
+            return;
+        }
+        let (x, y, w, h) = (bounds.x, bounds.y, bounds.w, bounds.h);
+        let cx0 = x + w / 2.0;
+        let cy0 = y + h / 2.0;
+        let radius = (w.min(h) / 2.0).max(1.0);
+
+        // Cerchio esterno (contorno inchiostro)
+        let mut outer = Path::new();
+        outer.circle(cx0, cy0, radius);
+        canvas.fill_path(&outer, &Paint::color(VgColor::rgb(237, 234, 226)));
+
+        // Metà nera (goccia superiore)
+        let mut half = Path::new();
+        half.move_to(cx0, cy0 - radius);
+        half.arc(cx0, cy0, radius, -std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2, Solidity::Solid);
+        half.arc(cx0, cy0 + radius / 2.0, radius / 2.0, std::f32::consts::FRAC_PI_2, -std::f32::consts::FRAC_PI_2, Solidity::Solid);
+        half.arc(cx0, cy0 - radius / 2.0, radius / 2.0, std::f32::consts::FRAC_PI_2, -std::f32::consts::FRAC_PI_2, Solidity::Solid);
+        half.close();
+        canvas.fill_path(&half, &Paint::color(VgColor::rgb(20, 21, 24)));
+
+        // Cerchio bianco (in campo nero inferiore)
+        let mut dot_w = Path::new();
+        dot_w.circle(cx0, cy0 + radius / 2.0, radius / 6.0);
+        canvas.fill_path(&dot_w, &Paint::color(VgColor::rgb(237, 234, 226)));
+
+        // Cerchio nero (in campo bianco superiore)
+        let mut dot_b = Path::new();
+        dot_b.circle(cx0, cy0 - radius / 2.0, radius / 6.0);
+        canvas.fill_path(&dot_b, &Paint::color(VgColor::rgb(20, 21, 24)));
+
+        // Venature Kintsugi oro (linee sottili)
+        let gold = VgColor::rgb(212, 175, 55);
+        let mut vein = Path::new();
+        vein.move_to(cx0 - radius * 0.7, cy0 + radius * 0.2);
+        vein.line_to(cx0 - radius * 0.2, cy0 + radius * 0.5);
+        canvas.stroke_path(&vein, &Paint::color(gold).with_line_width(0.6));
+        let mut vein2 = Path::new();
+        vein2.move_to(cx0 + radius * 0.3, cy0 - radius * 0.6);
+        vein2.line_to(cx0 + radius * 0.6, cy0 - radius * 0.1);
+        canvas.stroke_path(&vein2, &Paint::color(gold).with_line_width(0.6));
+
+        // Contorno esterno inchiostro
+        let mut ring = Path::new();
+        ring.circle(cx0, cy0, radius);
+        canvas.stroke_path(&ring, &Paint::color(VgColor::rgb(20, 21, 24)).with_line_width(0.8));
     }
 }
