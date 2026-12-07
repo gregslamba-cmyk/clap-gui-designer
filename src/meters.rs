@@ -303,33 +303,132 @@ impl View for TubeGlowWindow {
 
     fn draw(&self, cx: &mut DrawContext, canvas: &mut Canvas) {
         let bounds = cx.bounds();
-        let mut bg = Path::new();
-        bg.rect(bounds.x, bounds.y, bounds.w, bounds.h);
-        canvas.fill_path(&bg, &Paint::color(VgColor::rgb(20, 22, 25)));
+        if bounds.w <= 1.0 || bounds.h <= 1.0 {
+            return;
+        }
+        let (x, y, w, h) = (bounds.x, bounds.y, bounds.w, bounds.h);
+        let cx0 = x + w / 2.0;
+        let cy0 = y + h / 2.0;
+        let radius = (w.min(h) / 2.0).max(1.0);
 
         let sat_raw = self.telemetry.saturation.load(Ordering::Relaxed);
         let saturation = (sat_raw as f32 / 1000.0).clamp(0.0, 1.0);
-        let filament_color = if saturation > 0.5 {
-            VgColor::rgb(255, 200, 100)
+        let glow = saturation; // 0.0..1.0 intensità bagliore
+
+        // ========================================================================
+        // Sfondo oblò: cerchio scuro incassato
+        // ========================================================================
+        let mut bg = Path::new();
+        bg.circle(cx0, cy0, radius);
+        canvas.fill_path(&bg, &Paint::color(VgColor::rgb(14, 16, 19)));
+
+        // ========================================================================
+        // Cornice metallica dell'oblò (anello esterno lucido)
+        // ========================================================================
+        let mut frame_outer = Path::new();
+        frame_outer.circle(cx0, cy0, radius);
+        canvas.stroke_path(
+            &frame_outer,
+            &Paint::color(VgColor::rgb(110, 118, 130)).with_line_width(2.0),
+        );
+        let mut frame_inner = Path::new();
+        frame_inner.circle(cx0, cy0, radius * 0.92);
+        canvas.stroke_path(
+            &frame_inner,
+            &Paint::color(VgColor::rgb(70, 76, 86)).with_line_width(1.0),
+        );
+        // Ombra incasso attorno al bordo interno
+        let mut shadow = Path::new();
+        shadow.circle(cx0, cy0, radius * 0.88);
+        canvas.stroke_path(
+            &shadow,
+            &Paint::color(VgColor::rgba(0, 0, 0, 100)).with_line_width(1.0),
+        );
+
+        // ========================================================================
+        // Bulbo cilindrico in vetro della valvola (vetro semitrasparente)
+        // ========================================================================
+        let bulb_w = radius * 0.72;
+        let bulb_h = radius * 0.95;
+        let bulb_x = cx0 - bulb_w / 2.0;
+        let bulb_y = cy0 - bulb_h / 2.0;
+        let mut bulb = Path::new();
+        bulb.rounded_rect(bulb_x, bulb_y, bulb_w, bulb_h, bulb_w * 0.5);
+        canvas.fill_path(
+            &bulb,
+            &Paint::color(VgColor::rgba(60, 70, 90, 110)),
+        );
+        // Bordo del vetro
+        canvas.stroke_path(
+            &bulb,
+            &Paint::color(VgColor::rgb(100, 110, 130)).with_line_width(1.0),
+        );
+        // Riflesso verticale vetro (semicerchio alto-sinistra, bianco semitrasparente)
+        let mut reflection = Path::new();
+        reflection.circle(cx0 - bulb_w * 0.25, cy0 - bulb_h * 0.35, bulb_w * 0.28);
+        canvas.fill_path(
+            &reflection,
+            &Paint::color(VgColor::rgba(240, 245, 255, 90)),
+        );
+
+        // ========================================================================
+        // Placche anodiche grigio-scuro (rettangoli orizzontali all'interno del bulbo)
+        // ========================================================================
+        let plate_w = bulb_w * 0.78;
+        let plate_h = 3.0;
+        let plate_y1 = cy0 - bulb_h * 0.22;
+        let plate_y2 = cy0 + bulb_h * 0.22;
+        for &py in &[plate_y1, plate_y2] {
+            let mut plate = Path::new();
+            plate.rect(cx0 - plate_w / 2.0, py - plate_h / 2.0, plate_w, plate_h);
+            canvas.fill_path(&plate, &Paint::color(VgColor::rgb(70, 75, 82)));
+            canvas.stroke_path(
+                &plate,
+                &Paint::color(VgColor::rgb(40, 44, 50)).with_line_width(0.5),
+            );
+        }
+
+        // ========================================================================
+        // Filamento incandescente arancio-ambra (radial_gradient caldo, pulsa con telemetria)
+        // ========================================================================
+        let filament_color = if glow > 0.5 {
+            VgColor::rgb(255, 170, 60)
         } else {
-            VgColor::rgb(220, 150, 80)
+            VgColor::rgb(210, 130, 50)
         };
-
-        let mut outer = Path::new();
-        let center_x = bounds.x + bounds.w / 2.0;
-        let center_y = bounds.y + bounds.h / 2.0;
-        outer.arc(center_x, center_y, bounds.w / 2.0, 0.0, std::f32::consts::PI, Solidity::Solid);
-        canvas.stroke_path(&outer, &Paint::color(VgColor::rgb(180, 140, 120)));
-
-        let mut fil = Path::new();
-        fil.line_to(bounds.x + bounds.w / 2.0, bounds.y + bounds.h / 2.0);
-        canvas.stroke_path(&fil, &Paint::color(filament_color).with_line_width(1.0));
-
-        let _amber_center = VgColor::rgb(240, 199, 94);
-        let _amber_alpha = 1.0 - saturation * 0.5;
-        let mut amber = Path::new();
-        amber.circle(center_x, center_y, bounds.w / 2.0 * (1.0 - saturation * 0.5));
-        canvas.fill_path(&amber, &Paint::color(VgColor::rgb(240, 199, 94)));
+        let filament_glow_alpha = (0.4 + glow * 0.6) as u8;
+        let mut filament = Path::new();
+        filament.circle(cx0, cy0, radius * 0.16);
+        canvas.fill_path(
+            &filament,
+            &Paint::radial_gradient(
+                cx0,
+                cy0,
+                0.0,
+                radius * 0.16,
+                VgColor::rgb(255, 220, 120),
+                filament_color,
+            ),
+        );
+        // Anello di calore attorno al filamento (pulsante)
+        if glow > 0.1 {
+            let mut heat = Path::new();
+            heat.circle(cx0, cy0, radius * 0.22);
+            canvas.stroke_path(
+                &heat,
+                &Paint::color(VgColor::rgba(255, 140, 40, filament_glow_alpha))
+                    .with_line_width(1.0),
+            );
+        }
+        // Bagliore ambrato esterno che pulsa con la saturazione
+        if glow > 0.05 {
+            let mut glow_ring = Path::new();
+            glow_ring.circle(cx0, cy0, radius * 0.62);
+            canvas.fill_path(
+                &glow_ring,
+                &Paint::color(VgColor::rgba(220, 140, 60, (glow * 40.0) as u8)),
+            );
+        }
     }
 }
 

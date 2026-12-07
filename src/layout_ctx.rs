@@ -42,6 +42,28 @@ pub struct BandSpec {
     pub type_id: &'static str,
 }
 
+/// Stile "pulsante hardware scuro incassato" applicato a ogni pulsante della topbar.
+/// Colori base: sfondo #262A32, bordo #4E5562 (1px), raggio 3px, testo #E8ECF2.
+/// Stato attivo: sfondo ambra #D99B26, testo scuro #121418.
+fn hardware_button(
+    cx: &mut Context,
+    callback: impl Fn(&mut EventContext) + 'static,
+    label: &'static str,
+    active: bool,
+    right: f32,
+) {
+    let mut btn = Button::new(cx, callback, move |cx| Label::new(cx, label))
+        .background_color(Color::rgb(38, 42, 50))
+        .border_color(Color::rgb(78, 85, 98))
+        .border_width(Pixels(1.0))
+        .border_radius(Pixels(3.0))
+        .color(Color::rgb(232, 236, 242));
+    if active {
+        btn = btn.background_color(Color::rgb(217, 155, 38)).color(Color::rgb(18, 20, 24));
+    }
+    let _ = btn.right(Pixels(right));
+}
+
 /// LayoutCtx espone primitive vincolate per la costruzione di UI.
 /// È costruito con telemetria condivisa; il `Context` Vizia viene passato
 /// esplicitamente a ogni metodo (nessun accesso a Vizia raw dai plugin).
@@ -81,31 +103,55 @@ impl LayoutCtx {
     }
 
     /// Builds the universal toolbar (A/B Compare, Copy/Paste, Save Default, Preset Browser).
-    pub fn toolbar<'a>(&self, cx: &'a mut Context) -> Handle<'a, VStack> {
+    /// Tutti i pulsanti sono stilizzati come hardware scuro incassato (zero stile bianco Vizia).
+    pub fn toolbar<'a>(
+        &self,
+        cx: &'a mut Context,
+        advanced_open: bool,
+        io_open: bool,
+    ) -> Handle<'a, VStack> {
         VStack::new(cx, |cx| {
+            // Riga 1: A, B, <A, <B, I/O
             HStack::new(cx, |cx| {
-                Button::new(cx, |cx| cx.emit(GregGuiEvent::AbSlot(0)), |cx| Label::new(cx, "A"))
-                    .right(Pixels(4.0));
-                Button::new(cx, |cx| cx.emit(GregGuiEvent::AbSlot(1)), |cx| Label::new(cx, "B"))
-                    .right(Pixels(4.0));
-                Button::new(cx, |cx| cx.emit(GregGuiEvent::AbRecall(0)), |cx| Label::new(cx, "<A")).right(Pixels(4.0));
-                Button::new(cx, |cx| cx.emit(GregGuiEvent::AbRecall(1)), |cx| Label::new(cx, "<B")).right(Pixels(4.0));
+                hardware_button(cx, |cx| cx.emit(GregGuiEvent::AbSlot(0)), "A", false, 4.0);
+                hardware_button(cx, |cx| cx.emit(GregGuiEvent::AbSlot(1)), "B", false, 4.0);
+                hardware_button(cx, |cx| cx.emit(GregGuiEvent::AbRecall(0)), "<A", false, 4.0);
+                hardware_button(cx, |cx| cx.emit(GregGuiEvent::AbRecall(1)), "<B", false, 4.0);
+                hardware_button(cx, |cx| cx.emit(GregGuiEvent::ToggleIo), "I/O", io_open, 4.0);
             })
             .height(Pixels(38.0))
             .background_color(Color::rgb(32, 35, 42))
             .child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
 
+            // Riga 2: Copy, Paste, Save Def
             HStack::new(cx, |cx| {
-                Button::new(cx, |cx| cx.emit(GregGuiEvent::CopyParams), |cx| Label::new(cx, "Copy")).right(Pixels(4.0));
-                Button::new(cx, |cx| cx.emit(GregGuiEvent::PasteParams), |cx| Label::new(cx, "Paste")).right(Pixels(4.0));
-            }).height(Pixels(38.0)).background_color(Color::rgb(32, 35, 42)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
+                hardware_button(cx, |cx| cx.emit(GregGuiEvent::CopyParams), "Copy", false, 4.0);
+                hardware_button(cx, |cx| cx.emit(GregGuiEvent::PasteParams), "Paste", false, 4.0);
+                hardware_button(cx, |cx| cx.emit(GregGuiEvent::SaveDefault), "Save Def", false, 4.0);
+            })
+            .height(Pixels(38.0))
+            .background_color(Color::rgb(32, 35, 42))
+            .child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
 
-            Button::new(cx, |cx| cx.emit(GregGuiEvent::SaveDefault), |cx| Label::new(cx, "Save Def")).right(Pixels(4.0));
-
+            // Riga 3: < [preset label] > + ADV
             HStack::new(cx, |cx| {
-                Button::new(cx, |cx| cx.emit(GregGuiEvent::PresetNext), |cx| Label::new(cx, ">")).right(Pixels(4.0));
-                Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleAdvanced), |cx| Label::new(cx, "+ ADV")).right(Pixels(12.0));
-            }).height(Pixels(38.0)).background_color(Color::rgb(32, 35, 42)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
+                hardware_button(cx, |cx| cx.emit(GregGuiEvent::PresetPrev), "<", false, 2.0);
+                // Label del preset tra < e >: sfondo scuro incassato, testo chiaro ben leggibile.
+                Label::new(cx, "Presets")
+                    .font_size(11.0)
+                    .color(Color::rgb(235, 238, 244))
+                    .background_color(Color::rgb(18, 20, 25))
+                    .border_color(Color::rgb(78, 85, 98))
+                    .border_width(Pixels(1.0))
+                    .border_radius(Pixels(3.0))
+                    .right(Pixels(2.0));
+                hardware_button(cx, |cx| cx.emit(GregGuiEvent::PresetNext), ">", false, 4.0);
+                let adv_label = if advanced_open { "- ADV" } else { "+ ADV" };
+                hardware_button(cx, |cx| cx.emit(GregGuiEvent::ToggleAdvanced), adv_label, advanced_open, 12.0);
+            })
+            .height(Pixels(38.0))
+            .background_color(Color::rgb(32, 35, 42))
+            .child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
 
             // ---- Channel tabs `[ 1 | 2 ... | 8 ]` (topbar) ----
             // Visible only when num_channels >= 2; hidden on mono (0 px). Synced with Link Mode in +ADV.
@@ -117,19 +163,15 @@ impl LayoutCtx {
                     HStack::new(cx, |cx| {
                         for (ch_idx, lbl) in CH_LABELS.iter().enumerate() {
                             let lbl: &str = lbl;
-                            let visible = ch_idx < num_channels;
+                            let _visible = ch_idx < num_channels;
                             let is_selected = ch_idx == sel;
-                            let mut btn = Button::new(
+                            hardware_button(
                                 cx,
                                 move |cx| cx.emit(GregGuiEvent::SelectChannel(ch_idx)),
-                                move |cx| Label::new(cx, lbl),
+                                lbl,
+                                is_selected,
+                                2.0,
                             );
-                            if is_selected {
-                                btn = btn.background_color(Color::rgb(46, 55, 61));
-                            }
-                            if visible {
-                                btn = btn.right(Pixels(2.0));
-                            }
                         }
                         Label::new(cx, "").width(Stretch(1.0));
                     })

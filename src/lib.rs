@@ -850,142 +850,143 @@ impl View for RotaryKnob {
         // Interpola direttamente da start_angle a end_angle su [0.0..1.0] (nessun offset ±135°).
         let angle = start_angle + (end_angle - start_angle) * normalized;
 
-        // Full knob body: ombra (shadow) + disco riempito con luce radiale simulata.
-        // ZenMinimalRing resta "vuoto" (solo anello 1.5px) per specifica di design.
-        if self.style != KnobStyle::ZenMinimalRing {
-            // Ombra portata: disco leggermente spostato in basso-destra
-            let shadow_offset = 2.0;
-            let mut shadow = Path::new();
-            shadow.circle(center_x + shadow_offset, center_y + shadow_offset, knob_radius * 0.95);
-            canvas.fill_path(
-                &shadow,
-                &Paint::color(Color::rgb(40, 40, 45).into()),
+        // Colore d'accento per corona e arco valore: ambra Analog-Vibe (colours::ACCENT)
+        let accent = Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]);
+
+        // ========================================================================
+        // ZenMinimalRing: solo anello 1.5px + puntino posizione (design minimale)
+        // ========================================================================
+        if self.style == KnobStyle::ZenMinimalRing {
+            let red = ZEN_MINIMAL_RED_DARK;
+            let mut ring = Path::new();
+            ring.arc(center_x, center_y, knob_radius, start_angle, end_angle, Solidity::Solid);
+            canvas.stroke_path(
+                &ring,
+                &Paint::color(
+                    nih_plug_vizia::vizia::vg::Color::rgb(red[0], red[1], red[2])
+                ).with_line_width(1.5),
             );
-            // Disco corpo: base scura + highlight superiore-sinistra per effetto 3D
-            let mut body = Path::new();
-            body.circle(center_x, center_y, knob_radius * 0.92);
+            let indicator_radius = 2.0;
+            let dot_r = knob_radius * 0.85;
+            let dot_x = center_x + dot_r * angle.cos();
+            let dot_y = center_y + dot_r * angle.sin();
+            let mut dot = Path::new();
+            dot.circle(dot_x, dot_y, indicator_radius);
             canvas.fill_path(
-                &body,
-                &Paint::color(Color::rgb(colours::BORDER[0], colours::BORDER[1], colours::BORDER[2]).into()),
+                &dot,
+                &Paint::color(
+                    nih_plug_vizia::vizia::vg::Color::rgb(red[0], red[1], red[2])
+                ),
             );
-            // Highlight radiale: disco leggermente più piccolo spostato in alto-sinistra
-            let mut highlight = Path::new();
-            highlight.circle(center_x - shadow_offset * 0.5, center_y - shadow_offset * 0.5, knob_radius * 0.62);
-            canvas.fill_path(
-                &highlight,
-                &Paint::color(Color::rgb(70, 78, 90).into()),
-            );
+            return;
         }
 
-        // Outer bevel ring (border #2E333D)
-        let mut path = Path::new();
-        path.arc(center_x, center_y, knob_radius, start_angle, end_angle, Solidity::Solid);
-        canvas.stroke_path(
-            &path,
-            &Paint::color(Color::rgb(colours::BORDER[0], colours::BORDER[1], colours::BORDER[2]).into()),
+        // ========================================================================
+        // 1. Ombra portata morbida: radial_gradient nero semitrasparente, +3px, +4px
+        // ========================================================================
+        let shadow_cx = center_x + 3.0;
+        let shadow_cy = center_y + 4.0;
+        let mut shadow = Path::new();
+        shadow.circle(shadow_cx, shadow_cy, knob_radius * 1.02);
+        canvas.fill_path(
+            &shadow,
+            &Paint::radial_gradient(
+                shadow_cx,
+                shadow_cy,
+                0.0,
+                knob_radius * 1.15,
+                Color::rgba(0, 0, 0, 140).into(),
+                Color::rgba(0, 0, 0, 0).into(),
+            ),
         );
 
-        // Stili specifici per KnobStyle (GUI_SPEC.md §6.2)
-        let mut progress_path = Path::new();
-        match self.style {
-            KnobStyle::FlutedConsole => {
-                // Ghiera zigrinata: 11 tacche radiali attorno al track 270°.
-                let ticks: i32 = 11;
-                for i in 0..=ticks {
-                    let frac = i as f32 / ticks as f32;
-                    let a = start_angle + (end_angle - start_angle) * frac;
-                    let r0 = knob_radius * 0.82;
-                    let r1 = knob_radius * 0.98;
-                    progress_path.move_to(center_x + r0 * a.cos(), center_y + r0 * a.sin());
-                    progress_path.line_to(center_x + r1 * a.cos(), center_y + r1 * a.sin());
-                }
-                progress_path.move_to(center_x, center_y + knob_radius);
-                progress_path.line_to(center_x, center_y - knob_radius);
-                canvas.stroke_path(&progress_path, &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()));
-            }
-            KnobStyle::ClassicChickenHead => {
-                // Punta sagomata a scatti per selettori discreti.
-                let r0 = knob_radius * 0.70;
-                let r1 = knob_radius * 0.95;
-                progress_path.move_to(center_x + r1, center_y);
-                progress_path.line_to(center_x + r0 * 0.85, center_y + r0 * 0.85);
-                progress_path.line_to(center_x + r0 * 0.85, center_y - r0 * 0.85);
-                progress_path.close();
-                canvas.fill_path(&progress_path, &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()));
-            }
-            KnobStyle::BakeliteSkirted => {
-                // Gonnellino graduato con 11 tacche.
-                let ticks: i32 = 11;
-                for i in 0..=ticks {
-                    let frac = i as f32 / ticks as f32;
-                    let a = start_angle + (end_angle - start_angle) * frac;
-                    let r0 = knob_radius * 0.62;
-                    let r1 = knob_radius * 0.92;
-                    let mut t = Path::new();
-                    t.move_to(center_x + r0 * a.cos(), center_y + r0 * a.sin());
-                    t.line_to(center_x + r1 * a.cos(), center_y + r1 * a.sin());
-                    canvas.stroke_path(&t, &Paint::color(Color::rgb(190, 195, 205).into()));
-                }
-            }
-            KnobStyle::ModernRingArc => {
-                // Anello esterno ad alto contrasto + progressione.
-                let mut ring = Path::new();
-                ring.arc(center_x, center_y, knob_radius * 0.90, start_angle, end_angle, Solidity::Solid);
-                canvas.stroke_path(&ring, &Paint::color(Color::rgb(210, 215, 225).into()));
-                let mut arc2 = Path::new();
-                arc2.arc(center_x, center_y, arc_radius * 0.92, start_angle, angle, Solidity::Solid);
-                canvas.stroke_path(&arc2, &Paint::color(Color::rgb(colours::ACCENT[0], colours::ACCENT[1], colours::ACCENT[2]).into()));
-            }
-            KnobStyle::BipolarDetent => {
-                // Zero centrale a ore 12 con arco simmetrico sinistro/destro.
-                let mut left = Path::new();
-                left.arc(center_x, center_y, arc_radius * 0.88, start_angle, angle, Solidity::Solid);
-                canvas.stroke_path(&left, &Paint::color(Color::rgb(220, 90, 60).into()));
-            }
-            KnobStyle::MiniTrimPot => {}
-            KnobStyle::ZenMinimalRing => {
-                // Cerchio vuoto a tratto sottile (1.5px) con interno trasparente e
-                // piccolo cerchio pieno in Rosso Mattone vicino al bordo interno
-                // come indicatore di posizione (ZenMinimal).
-                let red = ZEN_MINIMAL_RED_DARK;
-                // Anello esterno: tratto 1.5px
-                let mut ring = Path::new();
-                ring.arc(center_x, center_y, knob_radius, start_angle, end_angle, Solidity::Solid);
-                canvas.stroke_path(
-                    &ring,
-                    &Paint::color(
-                        nih_plug_vizia::vizia::vg::Color::rgb(red[0], red[1], red[2])
-                    ).with_line_width(1.5),
-                );
-                // Indicatore di posizione: piccolo cerchio pieno a raggio ~0.85 * knob_radius
-                let indicator_radius = 2.0;
-                let dot_r = knob_radius * 0.85;
-                let dot_x = center_x + dot_r * angle.cos();
-                let dot_y = center_y + dot_r * angle.sin();
-                let mut dot = Path::new();
-                dot.circle(dot_x, dot_y, indicator_radius);
-                canvas.fill_path(
-                    &dot,
-                    &Paint::color(
-                        nih_plug_vizia::vizia::vg::Color::rgb(red[0], red[1], red[2])
-                    ),
-                );
-            }
-        }
+        // ========================================================================
+        // 2. Corpo manopola 3D: linear_gradient diagonale alto-sinistra (78,84,96)
+        //    -> basso-destra (22,24,29), bordo metallico lucido 1.2px,
+        //    calotta centrale incassata radial_gradient
+        // ========================================================================
+        // Corpo con gradiente lineare diagonale
+        let mut body = Path::new();
+        body.circle(center_x, center_y, knob_radius * 0.94);
+        canvas.fill_path(
+            &body,
+            &Paint::linear_gradient(
+                center_x - knob_radius * 0.94,
+                center_y - knob_radius * 0.94,
+                center_x + knob_radius * 0.94,
+                center_y + knob_radius * 0.94,
+                Color::rgb(78, 84, 96).into(),
+                Color::rgb(22, 24, 29).into(),
+            ),
+        );
 
-        // Current value indicator tick (only for non-ZenMinimalRing styles)
-        if self.style != KnobStyle::ZenMinimalRing {
-            let indicator_len = arc_radius * 0.6;
-            let ix = center_x + indicator_len * angle.cos();
-            let iy = center_y + indicator_len * angle.sin();
-            let mut path = Path::new();
-            path.move_to(center_x, center_y);
-            path.line_to(ix, iy);
-            canvas.stroke_path(
-                &path,
-                &Paint::color(Color::rgb(colours::TEXT[0], colours::TEXT[1], colours::TEXT[2]).into()),
-            );
+        // Bordo esterno metallico lucido (1.2px)
+        let mut border = Path::new();
+        border.circle(center_x, center_y, knob_radius * 0.92);
+        canvas.stroke_path(
+            &border,
+            &Paint::color(Color::rgb(140, 150, 165).into()).with_line_width(1.2),
+        );
+
+        // Calotta centrale incassata (radial_gradient)
+        let mut cap = Path::new();
+        cap.circle(center_x, center_y, knob_radius * 0.52);
+        canvas.fill_path(
+            &cap,
+            &Paint::radial_gradient(
+                center_x - knob_radius * 0.08,
+                center_y - knob_radius * 0.08,
+                0.0,
+                knob_radius * 0.52,
+                Color::rgb(60, 65, 75).into(),
+                Color::rgb(15, 17, 22).into(),
+            ),
+        );
+
+        // ========================================================================
+        // 3. Corona graduata esterna: 11 tacche radiali nitide + arco di valore
+        //    (stroke_width 2.5, ambra/oro) da start_angle ad angle
+        // ========================================================================
+        let mut crown_path = Path::new();
+        let ticks: i32 = 11;
+        for i in 0..=ticks {
+            let frac = i as f32 / ticks as f32;
+            let a = start_angle + (end_angle - start_angle) * frac;
+            let r0 = knob_radius * 0.86;
+            let r1 = knob_radius * 0.99;
+            crown_path.move_to(center_x + r0 * a.cos(), center_y + r0 * a.sin());
+            crown_path.line_to(center_x + r1 * a.cos(), center_y + r1 * a.sin());
         }
+        canvas.stroke_path(
+            &crown_path,
+            &Paint::color(accent.into()).with_line_width(1.5),
+        );
+
+        // Arco di valore da start_angle ad angle
+        let mut value_arc = Path::new();
+        value_arc.arc(center_x, center_y, arc_radius * 0.92, start_angle, angle, Solidity::Solid);
+        canvas.stroke_path(
+            &value_arc,
+            &Paint::color(accent.into()).with_line_width(2.5),
+        );
+
+        // ========================================================================
+        // 4. Lancetta indicatrice rotante (angle): 35% -> 92% del raggio,
+        //    linea nitida alto contrasto (245,247,250), stroke_width 2.5
+        // ========================================================================
+        let r_inner = knob_radius * 0.35;
+        let r_outer = knob_radius * 0.92;
+        let ix = center_x + r_inner * angle.cos();
+        let iy = center_y + r_inner * angle.sin();
+        let ox = center_x + r_outer * angle.cos();
+        let oy = center_y + r_outer * angle.sin();
+        let mut needle = Path::new();
+        needle.move_to(ix, iy);
+        needle.line_to(ox, oy);
+        canvas.stroke_path(
+            &needle,
+            &Paint::color(Color::rgb(245, 247, 250).into()).with_line_width(2.5),
+        );
     }
 }
 
@@ -1253,17 +1254,44 @@ impl View for ToggleSwitch {
         let x = bounds.x + (bounds.w - box_w) / 2.0;
         let y = bounds.y + center_y - box_h / 2.0;
 
-        let mut path = Path::new();
-        path.rounded_rect(x, y, box_w, box_h, 4.0);
-        let border_col = if is_active {
-            Color::rgb(229, 169, 59)
-        } else {
-            Color::rgb(120, 126, 138)
-        };
-        canvas.stroke_path(
-            &path,
-            &Paint::color(border_col.into()),
+        // Corpo pulsante hardware scuro incassato (rgb 34,38,46 / bordo 82,90,104)
+        let mut body = Path::new();
+        body.rounded_rect(x, y, box_w, box_h, 4.0);
+        canvas.fill_path(
+            &body,
+            &Paint::color(if is_active {
+                Color::rgb(217, 155, 38).into() // ambra quando attivo
+            } else {
+                Color::rgb(34, 38, 46).into()  // scuro quando inattivo
+            }),
         );
+        canvas.stroke_path(
+            &body,
+            &Paint::color(Color::rgb(82, 90, 104).into()).with_line_width(1.0),
+        );
+        // LED ambra a sinistra (acceso se attivo, spento/scuro se inattivo)
+        let led_r = 4.0;
+        let led_x = x + 7.0;
+        let led_y = y + box_h / 2.0;
+        let mut led = Path::new();
+        led.circle(led_x, led_y, led_r);
+        canvas.fill_path(
+            &led,
+            &Paint::color(if is_active {
+                Color::rgb(255, 200, 80).into()
+            } else {
+                Color::rgb(60, 40, 10).into()
+            }),
+        );
+        // Alone luminoso esterno sul LED solo quando attivo
+        if is_active {
+            let mut led_glow = Path::new();
+            led_glow.circle(led_x, led_y, led_r * 2.0);
+            canvas.fill_path(
+                &led_glow,
+                &Paint::color(Color::rgba(255, 200, 80, 70).into()),
+            );
+        }
     }
 }
 
@@ -1381,11 +1409,27 @@ impl View for EnumSwitch {
         let x = bounds.x + (bounds.w - box_w) / 2.0;
         let y = bounds.y + center_y - box_h / 2.0;
 
-        let mut path = Path::new();
-        path.rounded_rect(x, y, box_w, box_h, 4.0);
+        // Corpo pulsante hardware scuro incassato (rgb 34,38,46 / bordo 82,90,104)
+        let mut body = Path::new();
+        body.rounded_rect(x, y, box_w, box_h, 4.0);
+        canvas.fill_path(&body, &Paint::color(Color::rgb(34, 38, 46).into()));
         canvas.stroke_path(
-            &path,
-            &Paint::color(Color::rgb(120, 126, 138).into()),
+            &body,
+            &Paint::color(Color::rgb(82, 90, 104).into()).with_line_width(1.0),
+        );
+        // LED ambra a sinistra (sempre acceso per EnumSwitch = selezione attiva)
+        let led_r = 4.0;
+        let led_x = x + 7.0;
+        let led_y = y + box_h / 2.0;
+        let mut led = Path::new();
+        led.circle(led_x, led_y, led_r);
+        canvas.fill_path(&led, &Paint::color(Color::rgb(255, 200, 80).into()));
+        // Alone luminoso esterno sul LED
+        let mut led_glow = Path::new();
+        led_glow.circle(led_x, led_y, led_r * 2.0);
+        canvas.fill_path(
+            &led_glow,
+            &Paint::color(Color::rgba(255, 200, 80, 40).into()),
         );
     }
 }
@@ -1936,24 +1980,98 @@ where
                 HStack::new(cx, |cx| {
                     Label::new(cx, GregGuiData::plugin_title).font_size(15.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(12.0));
                     Element::new(cx).width(Stretch(1.0));
-                    // A/B Compare buttons
-                    Button::new(cx, |cx| cx.emit(GregGuiEvent::AbSlot(0)), |cx| Label::new(cx, "A")).right(Pixels(4.0));
-                    Button::new(cx, |cx| cx.emit(GregGuiEvent::AbSlot(1)), |cx| Label::new(cx, "B")).right(Pixels(4.0));
-                    // I/O button (lower drawer under MAIN)
-                    Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleIo), |cx| Label::new(cx, "I/O")).right(Pixels(8.0));
+                    // A/B Compare buttons — stile hardware scuro incassato
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::AbSlot(0)), |cx| Label::new(cx, "A"))
+                        .background_color(Color::rgb(38, 42, 50))
+                        .border_color(Color::rgb(78, 85, 98))
+                        .border_width(Pixels(1.0))
+                        .border_radius(Pixels(3.0))
+                        .color(Color::rgb(232, 236, 242))
+                        .right(Pixels(4.0));
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::AbSlot(1)), |cx| Label::new(cx, "B"))
+                        .background_color(Color::rgb(38, 42, 50))
+                        .border_color(Color::rgb(78, 85, 98))
+                        .border_width(Pixels(1.0))
+                        .border_radius(Pixels(3.0))
+                        .color(Color::rgb(232, 236, 242))
+                        .right(Pixels(4.0));
+                    // I/O button (lower drawer under MAIN) — stile hardware scuro incassato
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleIo), |cx| Label::new(cx, "I/O"))
+                        .background_color(Color::rgb(38, 42, 50))
+                        .border_color(Color::rgb(78, 85, 98))
+                        .border_width(Pixels(1.0))
+                        .border_radius(Pixels(3.0))
+                        .color(Color::rgb(232, 236, 242))
+                        .right(Pixels(8.0));
 
-                    Button::new(cx, |cx| cx.emit(GregGuiEvent::AbRecall(0)), |cx| Label::new(cx, "<A")).right(Pixels(4.0));
-                    Button::new(cx, |cx| cx.emit(GregGuiEvent::AbRecall(1)), |cx| Label::new(cx, "<B")).right(Pixels(4.0));
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::AbRecall(0)), |cx| Label::new(cx, "<A"))
+                        .background_color(Color::rgb(38, 42, 50))
+                        .border_color(Color::rgb(78, 85, 98))
+                        .border_width(Pixels(1.0))
+                        .border_radius(Pixels(3.0))
+                        .color(Color::rgb(232, 236, 242))
+                        .right(Pixels(4.0));
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::AbRecall(1)), |cx| Label::new(cx, "<B"))
+                        .background_color(Color::rgb(38, 42, 50))
+                        .border_color(Color::rgb(78, 85, 98))
+                        .border_width(Pixels(1.0))
+                        .border_radius(Pixels(3.0))
+                        .color(Color::rgb(232, 236, 242))
+                        .right(Pixels(4.0));
                     // Copy / Paste
-                    Button::new(cx, |cx| cx.emit(GregGuiEvent::CopyParams), |cx| Label::new(cx, "Copy")).right(Pixels(4.0));
-                    Button::new(cx, |cx| cx.emit(GregGuiEvent::PasteParams), |cx| Label::new(cx, "Paste")).right(Pixels(4.0));
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::CopyParams), |cx| Label::new(cx, "Copy"))
+                        .background_color(Color::rgb(38, 42, 50))
+                        .border_color(Color::rgb(78, 85, 98))
+                        .border_width(Pixels(1.0))
+                        .border_radius(Pixels(3.0))
+                        .color(Color::rgb(232, 236, 242))
+                        .right(Pixels(4.0));
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::PasteParams), |cx| Label::new(cx, "Paste"))
+                        .background_color(Color::rgb(38, 42, 50))
+                        .border_color(Color::rgb(78, 85, 98))
+                        .border_width(Pixels(1.0))
+                        .border_radius(Pixels(3.0))
+                        .color(Color::rgb(232, 236, 242))
+                        .right(Pixels(4.0));
                     // Save Default
-                    Button::new(cx, |cx| cx.emit(GregGuiEvent::SaveDefault), |cx| Label::new(cx, "Save Def")).right(Pixels(4.0));
-                    // Preset nav < > and label
-                    Button::new(cx, |cx| cx.emit(GregGuiEvent::PresetPrev), |cx| Label::new(cx, "<")).right(Pixels(2.0));
-                    Label::new(cx, "Presets").font_size(11.0).right(Pixels(2.0));
-                    Button::new(cx, |cx| cx.emit(GregGuiEvent::PresetNext), |cx| Label::new(cx, ">")).right(Pixels(4.0));
-                    Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleAdvanced), |cx| Label::new(cx, GregGuiData::advanced_open.map(|o| if *o { "- ADV" } else { "+ ADV" }))).right(Pixels(12.0));
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::SaveDefault), |cx| Label::new(cx, "Save Def"))
+                        .background_color(Color::rgb(38, 42, 50))
+                        .border_color(Color::rgb(78, 85, 98))
+                        .border_width(Pixels(1.0))
+                        .border_radius(Pixels(3.0))
+                        .color(Color::rgb(232, 236, 242))
+                        .right(Pixels(4.0));
+                    // Preset nav < > e label preset (sfondo scuro incassato, testo chiaro)
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::PresetPrev), |cx| Label::new(cx, "<"))
+                        .background_color(Color::rgb(38, 42, 50))
+                        .border_color(Color::rgb(78, 85, 98))
+                        .border_width(Pixels(1.0))
+                        .border_radius(Pixels(3.0))
+                        .color(Color::rgb(232, 236, 242))
+                        .right(Pixels(2.0));
+                    Label::new(cx, "Presets")
+                        .font_size(11.0)
+                        .color(Color::rgb(235, 238, 244))
+                        .background_color(Color::rgb(18, 20, 25))
+                        .border_color(Color::rgb(78, 85, 98))
+                        .border_width(Pixels(1.0))
+                        .border_radius(Pixels(3.0))
+                        .right(Pixels(2.0));
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::PresetNext), |cx| Label::new(cx, ">"))
+                        .background_color(Color::rgb(38, 42, 50))
+                        .border_color(Color::rgb(78, 85, 98))
+                        .border_width(Pixels(1.0))
+                        .border_radius(Pixels(3.0))
+                        .color(Color::rgb(232, 236, 242))
+                        .right(Pixels(4.0));
+                    // + ADV / - ADV — stato attivo ambra se pannello aperto
+                    Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleAdvanced), |cx| Label::new(cx, GregGuiData::advanced_open.map(|o| if *o { "- ADV" } else { "+ ADV" })))
+                        .background_color(Color::rgb(38, 42, 50))
+                        .border_color(Color::rgb(78, 85, 98))
+                        .border_width(Pixels(1.0))
+                        .border_radius(Pixels(3.0))
+                        .color(Color::rgb(232, 236, 242))
+                        .right(Pixels(12.0));
                 }).height(Pixels(38.0)).background_color(card_col).child_top(Stretch(1.0)).child_bottom(Stretch(1.0));
                 HStack::new(cx, move |cx| {
                     VStack::new(cx, move |cx| { Label::new(cx, "IN").font_size(10.0).color(txt_col); ChannelMeterView { telemetry: tel_in.clone(), is_output: false }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(card_col);
