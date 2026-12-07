@@ -2085,33 +2085,55 @@ where
                         if open.get(cx) {
                         let a_inner = a_fn.clone();
                         // +ADV Full-Panel Overlay: replaces MAIN content area only
+                        let adv_bg = if is_digital_vibe {
+                            Color::rgb(244, 241, 234) // Washi paper
+                        } else {
+                            Color::rgb(24, 26, 30) // dark hardware
+                        };
+                        let adv_txt = if is_digital_vibe {
+                            Color::rgb(30, 32, 36) // Sumi ink
+                        } else {
+                            Color::rgb(210, 215, 225)
+                        };
+                        let bar_bg = if is_digital_vibe {
+                            Color::rgb(235, 230, 220) // Washi card
+                        } else {
+                            Color::rgb(38, 42, 50) // hardware dark
+                        };
+                        let bar_border = if is_digital_vibe {
+                            Color::rgb(110, 100, 90) // Sumi-e filet
+                        } else {
+                            Color::rgb(78, 85, 98)
+                        };
+                        let btn_bg = if is_digital_vibe {
+                            Color::rgb(235, 230, 220)
+                        } else {
+                            Color::rgb(38, 42, 50)
+                        };
+                        let btn_txt = if is_digital_vibe {
+                            Color::rgb(30, 32, 36)
+                        } else {
+                            Color::rgb(232, 236, 242)
+                        };
                         VStack::new(cx, move |cx| {
-                            VStack::new(cx, move |cx| {
-                                Label::new(cx, "Circuit & Iron").font_size(11.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(8.0)).top(Pixels(4.0));
-                                (a_inner)(cx);
-                            }).height(Pixels(90.0)).background_color(Color::rgb(30, 32, 37)).child_space(Pixels(6.0)).width(Stretch(1.0));
-                            VStack::new(cx, move |cx| {
-                                Label::new(cx, "Oversampling & Timing").font_size(11.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(8.0)).top(Pixels(4.0));
-                                Label::new(cx, "Oversampling / Latency / Dry-Wet alignment").font_size(9.0).color(txt_col).left(Pixels(8.0));
-                            }).height(Pixels(60.0)).background_color(Color::rgb(30, 32, 37)).child_space(Pixels(4.0)).width(Stretch(1.0));
-                            VStack::new(cx, move |cx| {
-                                Label::new(cx, "Sidechain & Routing").font_size(11.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(8.0)).top(Pixels(4.0));
-                                Label::new(cx, "Sidechain HPF / Listen / Ext Key / Channel Setup").font_size(9.0).color(txt_col).left(Pixels(8.0));
-                            }).height(Pixels(60.0)).background_color(Color::rgb(30, 32, 37)).child_space(Pixels(4.0)).width(Stretch(1.0));
-                            HStack::new(cx, move |cx| {
-                                Label::new(cx, "Meter View").font_size(11.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(8.0));
-                                Element::new(cx).width(Stretch(1.0));
-                                Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleMeterView), |cx| Label::new(cx, GregGuiData::meter_view_single.map(|o| if *o { "Single" } else { "Per-Channel" }))).right(Pixels(8.0));
-                            }).height(Pixels(34.0)).background_color(Color::rgb(30, 32, 37)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0)).width(Stretch(1.0));
-                            HStack::new(cx, move |cx| {
-                                Label::new(cx, "Link Mode").font_size(11.0).font_weight(FontWeightKeyword::Bold).color(acc_col).left(Pixels(8.0));
-                                Element::new(cx).width(Stretch(1.0));
-                                Binding::new(cx, GregGuiData::link_mode_independent, move |cx, lm| {
-                                    let label = if lm.get(cx) { "Independent Sidechain Link" } else { "Ganged Params" };
-                                    Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleLinkMode), |cx| Label::new(cx, label)).right(Pixels(8.0));
-                                });
-                            }).height(Pixels(34.0)).background_color(Color::rgb(30, 32, 37)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0)).width(Stretch(1.0));
-                        }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(6.0)).background_color(Color::rgb(24, 26, 30));
+                            // Card tecnica: controlli del plugin a tutta l'altezza disponibile
+                        VStack::new(cx, move |cx| {
+                            Label::new(cx, "Advanced").font_size(11.0).font_weight(FontWeightKeyword::Bold).color(adv_txt).left(Pixels(8.0)).top(Pixels(4.0));
+                            (a_inner)(cx);
+                        }).height(Stretch(1.0)).background_color(adv_bg).child_space(Pixels(6.0)).width(Stretch(1.0));
+                        // Barra orizzontale compatta in basso: Meter View + Link Mode
+                        HStack::new(cx, move |cx| {
+                            Label::new(cx, "Meter View").font_size(9.0).font_weight(FontWeightKeyword::Bold).color(adv_txt).left(Pixels(6.0));
+                            Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleMeterView), |cx| Label::new(cx, GregGuiData::meter_view_single.map(|o| if *o { "Single" } else { "Per-Channel" })))
+                                .background_color(btn_bg).border_color(bar_border).border_width(Pixels(1.0)).border_radius(Pixels(3.0)).color(btn_txt).right(Pixels(10.0));
+                            Label::new(cx, "Link Mode").font_size(9.0).font_weight(FontWeightKeyword::Bold).color(adv_txt);
+                            Binding::new(cx, GregGuiData::link_mode_independent, move |cx, lm| {
+                                let label = if lm.get(cx) { "Independent Sidechain Link" } else { "Ganged Params" };
+                                Button::new(cx, |cx| cx.emit(GregGuiEvent::ToggleLinkMode), |cx| Label::new(cx, label))
+                                    .background_color(btn_bg).border_color(bar_border).border_width(Pixels(1.0)).border_radius(Pixels(3.0)).color(btn_txt).right(Pixels(6.0));
+                            });
+                        }).height(Pixels(32.0)).background_color(bar_bg).border_color(bar_border).border_width(Pixels(1.0)).border_radius(Pixels(3.0)).child_top(Stretch(1.0)).child_bottom(Stretch(1.0)).width(Stretch(1.0));
+                        }).width(Stretch(1.0)).height(Stretch(1.0)).child_space(Pixels(6.0)).background_color(adv_bg);
                     } else {
                         let m_inner = m_fn.clone();
                         // Normal MAIN view: param_grid or main_fn, con YinYangView in basso-destra per Digital-Vibe.
