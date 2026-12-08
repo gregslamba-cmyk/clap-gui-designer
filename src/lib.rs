@@ -22,6 +22,7 @@ pub mod layout_ctx;
 pub mod layout_provider;
 pub mod primitives;
 pub mod view_ext;
+pub mod gui_layout_audit;
 
 pub use gui_tokens::{GuiTheme, ThemePalette};
 pub use editor::get_plugin_visual_style;
