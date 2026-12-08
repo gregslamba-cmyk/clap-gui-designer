@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 use std::io::Cursor;
+use std::sync::Arc;
 use std::sync::OnceLock;
 
 use bytemuck::cast_slice;
@@ -43,14 +44,6 @@ const JEWEL_PNG: &[u8] = include_bytes!("../../../assets/greg_fet_comp/jewel.png
 
 // Colore magenta evidenziato per le texture di fallback (asset mancante/corrotto).
 const FALLBACK_MAGENTA: [u8; 3] = [255, 0, 255];
-
-/// Store globale delle texture (inizializzato una volta per sessione GUI).
-static GLOBAL_STORE: OnceLock<TextureStore> = OnceLock::new();
-
-/// Restituisce un riferimento allo `TextureStore` globale.
-pub fn global_store() -> &'static TextureStore {
-    GLOBAL_STORE.get_or_init(TextureStore::new)
-}
 
 // -----------------------------------------------------------------------------
 // TextureStore: carica ogni immagine una sola volta per contesto Canvas.
@@ -300,7 +293,7 @@ pub struct TexturedKnob {
     drag_start_norm: f32,
     last_norm: f32,
     key: TextureKey,
-    texture_id: OnceLock<ImageId>,
+    store: Arc<TextureStore>,
     label: &'static str,
     texture_w: f32,
     texture_h: f32,
@@ -316,6 +309,7 @@ impl TexturedKnob {
         params: L,
         params_to_param: FMap,
         key: TextureKey,
+        store: Arc<TextureStore>,
         label: &'static str,
         angle_offset: f32,
     ) -> Handle<'a, Self>
@@ -338,7 +332,7 @@ impl TexturedKnob {
             drag_start_norm: 0.0,
             last_norm: 0.0,
             key,
-            texture_id: OnceLock::new(),
+            store,
             label,
             texture_w: tw,
             texture_h: th,
@@ -456,8 +450,7 @@ impl View for TexturedKnob {
         }
         let cx0 = bounds.x + bounds.w / 2.0;
         let cy0 = bounds.y + bounds.h / 2.0;
-        let store = crate::global_store();
-        let id = store.knob(self.key, canvas);
+        let id = self.store.knob(self.key, canvas);
         // L'offset angolare riporta l'indice della texture bakelite (6 o'clock)
         // a Ore 12 quando il valore e' 0.5.
         let angle =
@@ -478,7 +471,7 @@ impl View for TexturedKnob {
 pub fn draw_textured_knob(
     cx: &mut DrawContext,
     canvas: &mut Canvas,
-    store: &mut TextureStore,
+    store: &TextureStore,
     normalized: f32,
     key: TextureKey,
     _label: &'static str,
@@ -507,15 +500,19 @@ pub fn draw_textured_knob(
 pub struct TexturedVuMeter {
     telemetry: std::sync::Arc<GuiTelemetry>,
     is_output: bool,
-    texture_id: OnceLock<ImageId>,
+    store: Arc<TextureStore>,
 }
 
 impl TexturedVuMeter {
-    pub fn new(telemetry: std::sync::Arc<GuiTelemetry>, is_output: bool) -> Self {
+    pub fn new(
+        telemetry: std::sync::Arc<GuiTelemetry>,
+        is_output: bool,
+        store: Arc<TextureStore>,
+    ) -> Self {
         Self {
             telemetry,
             is_output,
-            texture_id: OnceLock::new(),
+            store,
         }
     }
 }
@@ -534,10 +531,9 @@ impl View for TexturedVuMeter {
         let cx0 = x + w / 2.0;
         let cy0 = y + h / 2.0;
         let radius = (w.min(h) * 0.72).max(4.0);
-        let store = crate::global_store();
 
         // Sfondo quadrante (texture vu.png).
-        let id = store.vu_meter(canvas);
+        let id = self.store.vu_meter(canvas);
         draw_image(canvas, id, cx0, cy0, radius * 2.0, radius * 2.0);
 
         // Livello: peak del primo canale attivo.
@@ -598,7 +594,7 @@ impl View for TexturedVuMeter {
 pub fn draw_textured_vu_meter(
     cx: &mut DrawContext,
     canvas: &mut Canvas,
-    store: &mut TextureStore,
+    store: &TextureStore,
     telemetry: &std::sync::Arc<GuiTelemetry>,
     is_output: bool,
 ) {
@@ -678,12 +674,22 @@ pub struct PushBankButton {
     value: f32,
     target: f32,
     label: &'static str,
-    texture_id: OnceLock<ImageId>,
+    store: Arc<TextureStore>,
 }
 
 impl PushBankButton {
-    pub fn new(value: f32, target: f32, label: &'static str) -> Self {
-        Self { value, target, label, texture_id: OnceLock::new() }
+    pub fn new(
+        value: f32,
+        target: f32,
+        label: &'static str,
+        store: Arc<TextureStore>,
+    ) -> Self {
+        Self {
+            value,
+            target,
+            label,
+            store,
+        }
     }
 }
 
@@ -701,8 +707,7 @@ impl View for PushBankButton {
         let cx0 = x + w / 2.0;
         let cy0 = y + h / 2.0;
         let on = (self.value - self.target).abs() < 0.02;
-        let store = crate::global_store();
-        let id = store.btn(on, canvas);
+        let id = self.store.btn(on, canvas);
 
         // Sfondo tasto.
         let mut body = Path::new();
@@ -723,7 +728,7 @@ impl View for PushBankButton {
 pub fn draw_push_bank(
     cx: &mut DrawContext,
     canvas: &mut Canvas,
-    store: &mut TextureStore,
+    store: &TextureStore,
     value: f32,
     targets: &[(f32, &'static str)],
 ) {
@@ -752,13 +757,12 @@ pub fn draw_push_bank(
 #[allow(dead_code)]
 pub struct TexturedToggle {
     value: f32,
-    toggle_id: OnceLock<ImageId>,
-    jewel_id: OnceLock<ImageId>,
+    store: Arc<TextureStore>,
 }
 
 impl TexturedToggle {
-    pub fn new(value: f32) -> Self {
-        Self { value, toggle_id: OnceLock::new(), jewel_id: OnceLock::new() }
+    pub fn new(value: f32, store: Arc<TextureStore>) -> Self {
+        Self { value, store }
     }
 }
 
@@ -776,7 +780,6 @@ impl View for TexturedToggle {
         let cx0 = x + w / 2.0;
         let cy0 = y + h / 2.0;
         let on = self.value > 0.5;
-        let store = crate::global_store();
 
         // Base incassata.
         let mut body = Path::new();
@@ -787,29 +790,23 @@ impl View for TexturedToggle {
         // Levetta cromata (texture toggle.png).
         let lever_r = (h * 0.5).min(16.0);
         let lever_x = if on { cx0 + w * 0.20 } else { cx0 - w * 0.20 };
-        let toggle_id = store.toggle(canvas);
+        let toggle_id = self.store.toggle(canvas);
         draw_image(canvas, toggle_id, lever_x, cy0, lever_r * 2.4, lever_r * 2.4);
 
         // Spia gioiello (texture jewel.png).
         let jewel_x = cx0 + w * 0.34;
         let jewel_r = (h * 0.35).min(10.0);
-        let jewel_id = store.jewel(canvas);
+        let jewel_id = self.store.jewel(canvas);
         draw_image(canvas, jewel_id, jewel_x, cy0, jewel_r * 2.0, jewel_r * 2.0);
     }
 }
 
 /// Sfondo pannello rack (`panel.png`) che copre l'intera finestra.
-pub struct PanelBg { store: &'static TextureStore }
+pub struct PanelBg { store: Arc<TextureStore> }
 
 impl PanelBg {
-    pub fn new() -> Self {
-        Self { store: global_store() }
-    }
-}
-
-impl Default for PanelBg {
-    fn default() -> Self {
-        Self::new()
+    pub fn new(store: Arc<TextureStore>) -> Self {
+        Self { store }
     }
 }
 

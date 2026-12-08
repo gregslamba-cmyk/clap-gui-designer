@@ -26,7 +26,6 @@ pub mod gui_layout_audit;
 
 pub use gui_tokens::{GuiTheme, ThemePalette};
 pub use editor::get_plugin_visual_style;
-pub use texture_skin::global_store;
 pub use materials::{draw_surface_material, SurfaceMaterial};
 pub use channel_column::channel_column;
 pub use preset_browser::PresetBrowser;
@@ -71,7 +70,7 @@ pub mod prelude {
     pub use crate::texture_skin::{
         TextureStore, TextureKey, TexturedVuMeter, TexturedToggle, PushBankButton,
         draw_textured_knob, draw_textured_vu_meter, draw_push_bank, normalized_to_knob_angle,
-        global_store, TexturedKnob, PanelBg,
+        TexturedKnob, PanelBg,
     };
     pub use crate::view_ext::ViewExt;
 }
@@ -1877,6 +1876,7 @@ where
 
 /// Full entry point that also registers per-parameter accessors so the universal toolbar
 /// (A/B Compare, Copy/Paste, Save Default, Preset Browser) is fully functional.
+/// Usa sempre la dimensione di finestra standard `820 x 360 px`.
 pub fn create_greg_editor_full<M, A, MB>(
     title: &'static str,
     telemetry: Arc<GuiTelemetry>,
@@ -1891,12 +1891,68 @@ where
     A: Fn(&mut Context) + 'static + Send + Sync,
     MB: Fn(&mut Context) + 'static + Send + Sync,
 {
+    create_greg_editor_full_inner(
+        title,
+        telemetry,
+        main_builder,
+        advanced_builder,
+        param_defs,
+        model_builder,
+        param_access,
+        (820, 360),
+    )
+}
+
+/// Entry point con dimensione finestra esplicita (pixel).
+pub fn create_greg_editor_with_params_sized<M, A, MB>(
+    title: &'static str,
+    telemetry: Arc<GuiTelemetry>,
+    main_builder: M,
+    advanced_builder: A,
+    param_defs: Option<&'static [ParamDef]>,
+    model_builder: MB,
+    window_size: (u32, u32),
+) -> Option<Box<dyn Editor>>
+where
+    M: Fn(&mut Context) + 'static + Send + Sync,
+    A: Fn(&mut Context) + 'static + Send + Sync,
+    MB: Fn(&mut Context) + 'static + Send + Sync,
+{
+    create_greg_editor_full_inner(
+        title,
+        telemetry,
+        main_builder,
+        advanced_builder,
+        param_defs,
+        model_builder,
+        &[] as &[ParamAccess],
+        window_size,
+    )
+}
+
+/// Implementazione condivisa: `window_size` e' larghezza/altezza finestra in pixel.
+#[allow(clippy::too_many_arguments)]
+fn create_greg_editor_full_inner<M, A, MB>(
+    title: &'static str,
+    telemetry: Arc<GuiTelemetry>,
+    main_builder: M,
+    advanced_builder: A,
+    param_defs: Option<&'static [ParamDef]>,
+    model_builder: MB,
+    param_access: &'static [ParamAccess],
+    window_size: (u32, u32),
+) -> Option<Box<dyn Editor>>
+where
+    M: Fn(&mut Context) + 'static + Send + Sync,
+    A: Fn(&mut Context) + 'static + Send + Sync,
+    MB: Fn(&mut Context) + 'static + Send + Sync,
+{
     // Centralized GUI support check: returns false for forced no-GUI or VM environments
     if !is_gui_supported() {
         return None;
     }
 
-    let state = ViziaState::new(|| (820, 360));
+    let state = ViziaState::new(move || (window_size.0, window_size.1));
     let title_str = title.to_string();
     let main_fn = Arc::new(main_builder);
     let adv_fn = Arc::new(advanced_builder);
