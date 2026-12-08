@@ -304,6 +304,10 @@ pub struct TexturedKnob {
     label: &'static str,
     texture_w: f32,
     texture_h: f32,
+    /// Offset angolare (radiani) somnato all'angolo di traccia. Serve per le
+    /// texture `knob_bakelite_skirted` dell'1176 FET che hanno l'indice bianco
+    /// in basso a 6 o'clock: -90° riporta l'indice a Ore 12 sul valore 0.5.
+    angle_offset: f32,
 }
 
 impl TexturedKnob {
@@ -313,6 +317,7 @@ impl TexturedKnob {
         params_to_param: FMap,
         key: TextureKey,
         label: &'static str,
+        angle_offset: f32,
     ) -> Handle<'a, Self>
     where
         L: Lens<Target = Params> + Clone,
@@ -337,12 +342,32 @@ impl TexturedKnob {
             label,
             texture_w: tw,
             texture_h: th,
+            angle_offset,
         }
         .build(
             cx,
             ParamWidgetBase::build_view(params, params_to_param, move |cx, param_data| {
-                let display_value_lens = param_data.make_lens(|param| {
-                    param.normalized_value_to_string(param.unmodulated_normalized_value(), true)
+                let label_fmt = label;
+                let display_value_lens = param_data.make_lens(move |param| {
+                    // Attack e Release: readout a 2 decimali (es. "0.10 ms")
+                    // invece del float grezzo ("0.099999994 ms").
+                    // I range sono quelli definiti in `GregFet76Params`:
+                    // Attack 0.02..0.8 ms, Release 50.0..1100.0 ms.
+                    if label_fmt == "ATTACK" || label_fmt == "RELEASE" {
+                        let norm = param.unmodulated_normalized_value().clamp(0.0, 1.0);
+                        let v = if label_fmt == "ATTACK" {
+                            0.02 + norm * (0.8 - 0.02)
+                        } else {
+                            50.0 + norm * (1100.0 - 50.0)
+                        };
+                        if v.is_finite() {
+                            format!("{v:.2} ms")
+                        } else {
+                            "0.00 ms".to_string()
+                        }
+                    } else {
+                        param.normalized_value_to_string(param.unmodulated_normalized_value(), true)
+                    }
                 });
                 VStack::new(cx, |cx| {
                     Label::new(cx, param_data.param().name())
@@ -433,7 +458,10 @@ impl View for TexturedKnob {
         let cy0 = bounds.y + bounds.h / 2.0;
         let store = crate::global_store();
         let id = store.knob(self.key, canvas);
-        let angle = normalized_to_knob_angle(self.param_base.unmodulated_normalized_value());
+        // L'offset angolare riporta l'indice della texture bakelite (6 o'clock)
+        // a Ore 12 quando il valore e' 0.5.
+        let angle =
+            normalized_to_knob_angle(self.param_base.unmodulated_normalized_value()) + self.angle_offset;
         let w = bounds.w * 0.55;
         let h = bounds.w * 0.55;
         draw_image_rotated(canvas, id, cx0, cy0 - bounds.h * 0.06, w, h, angle);

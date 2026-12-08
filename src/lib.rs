@@ -2136,7 +2136,28 @@ where
                         });
                         }
                     });
-                    VStack::new(cx, move |cx| { Label::new(cx, "OUT").font_size(10.0).color(txt_col); ChannelMeterView { telemetry: tel_out.clone(), is_output: true }.build(cx, |_| {}).width(Pixels(46.0)).height(Stretch(1.0)); }).width(Pixels(62.0)).child_space(Pixels(6.0)).background_color(card_col);
+                    // `tel_out` viene clonato prima della closure `Binding` (tipo `Fn`,
+                    // richiamabile piu' volte) affinché non venga spostato al primo invio.
+                    let tel_out_for_out_meter = tel_out.clone();
+                    // La barra laterale OUT e' nascosta sul "Greg 1176 FET": il pannello
+                    // MAIN mostra gia' il VU Meter hardware texturizzato (vu.png) e una
+                    // seconda barra OUT sarebbe un duplicato dell'hardware di riferimento.
+                    Binding::new(cx, GregGuiData::plugin_title, move |cx, title| {
+                        let hide_out = title.get(cx) == "Greg 1176 FET";
+                        if !hide_out {
+                            let tel = tel_out_for_out_meter.clone();
+                            VStack::new(cx, move |cx| {
+                                Label::new(cx, "OUT").font_size(10.0).color(txt_col);
+                                ChannelMeterView { telemetry: tel, is_output: true }
+                                    .build(cx, |_| {})
+                                    .width(Pixels(46.0))
+                                    .height(Stretch(1.0));
+                            })
+                            .width(Pixels(62.0))
+                            .child_space(Pixels(6.0))
+                            .background_color(card_col);
+                        }
+                    });
                 }).height(Stretch(1.0));
                 // Universal Footer: PHASE correlation bar (Digital-Vibe Yin-Yang moved to MAIN panel bottom-right)
                 HStack::new(cx, move |cx| {
