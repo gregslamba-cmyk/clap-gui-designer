@@ -246,7 +246,7 @@ pub fn draw_image(canvas: &mut Canvas, id: ImageId, cx: f32, cy: f32, w: f32, h:
     }
     let mut rect = Path::new();
     rect.rect(cx - w * 0.5, cy - h * 0.5, w, h);
-    let paint = Paint::image(id, cx, cy, w, h, 0.0, 1.0);
+    let paint = Paint::image(id, cx - w * 0.5, cy - h * 0.5, w, h, 0.0, 1.0);
     canvas.fill_path(&rect, &paint);
 }
 
@@ -268,7 +268,7 @@ pub fn draw_image_rotated(
     canvas.rotate(angle);
     let mut rect = Path::new();
     rect.rect(-w * 0.5, -h * 0.5, w, h);
-    let paint = Paint::image(id, 0.0, 0.0, w, h, 0.0, 1.0);
+    let paint = Paint::image(id, -w * 0.5, -h * 0.5, w, h, 0.0, 1.0);
     canvas.fill_path(&rect, &paint);
     canvas.restore();
 }
