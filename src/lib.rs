@@ -21,6 +21,7 @@ pub mod texture_skin;
 pub mod layout_ctx;
 pub mod layout_provider;
 pub mod primitives;
+pub mod view_ext;
 
 pub use gui_tokens::{GuiTheme, ThemePalette};
 pub use editor::get_plugin_visual_style;
@@ -71,6 +72,7 @@ pub mod prelude {
         draw_textured_knob, draw_textured_vu_meter, draw_push_bank, normalized_to_knob_angle,
         global_store, TexturedKnob, PanelBg,
     };
+    pub use crate::view_ext::ViewExt;
 }
 
 /// Numero massimo di canali simultanei supportati nei meter multicanale SX/DX.

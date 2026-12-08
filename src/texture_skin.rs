@@ -376,7 +376,7 @@ impl TexturedKnob {
                         .font_size(10.0)
                         .color(Color::rgb(210, 215, 225))
                         .hoverable(false);
-                    Label::new(cx, "").height(Stretch(1.0)).hoverable(false);
+                    Label::new(cx, "").height(Pixels(4.0)).hoverable(false);
                     Label::new(cx, display_value_lens)
                         .height(Pixels(16.0))
                         .width(Stretch(1.0))
