@@ -363,27 +363,35 @@ impl TexturedKnob {
                         param.normalized_value_to_string(param.unmodulated_normalized_value(), true)
                     }
                 });
+                let knob_size = match key {
+                    TextureKey::KnobInput | TextureKey::KnobOutput => 72.0,
+                    TextureKey::KnobAttack | TextureKey::KnobRelease => 56.0,
+                    _ => 72.0,
+                };
+                let widget_height = knob_size + 32.0;
                 VStack::new(cx, |cx| {
                     Label::new(cx, param_data.param().name())
                         .height(Pixels(16.0))
                         .width(Stretch(1.0))
                         .font_size(10.0)
                         .color(Color::rgb(210, 215, 225))
-                        .hoverable(false);
+                        .hoverable(false)
+                        .top(Pixels(-18.0));
                     Label::new(cx, "").height(Pixels(4.0)).hoverable(false);
                     Label::new(cx, display_value_lens)
                         .height(Pixels(16.0))
                         .width(Stretch(1.0))
                         .font_size(10.0)
                         .color(Color::rgb(230, 185, 50))
-                        .hoverable(false);
+                        .hoverable(false)
+                        .bottom(Pixels(14.0));
                 })
-                .height(Stretch(1.0))
+                .height(Pixels(widget_height))
                 .width(Stretch(1.0));
             }),
         )
         .width(Pixels(tw + 16.0))
-        .height(Pixels(th + 32.0))
+        .height(Pixels(th + 24.0))
     }
 }
 
